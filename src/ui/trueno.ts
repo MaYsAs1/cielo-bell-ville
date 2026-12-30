@@ -45,6 +45,7 @@ export function crearTrueno(cambio: () => void, temperatura: () => number | null
     fase = t.fase;
     // Después de que la página se dibuje: al medir, al botón grande; con el resultado, al panel; al cerrar, de vuelta a la barra
     requestAnimationFrame(() => {
+      document.getElementById('tr-panel')?.scrollTo(0, 0);
       const id = fase === 'esperando' ? 'tr-oi' : fase ? 'tr-panel' : document.activeElement === document.body ? 'tr-vi' : null;
       // El recuadro del foco, solo si se está usando el teclado
       if (id) document.getElementById(id)?.focus({ preventScroll: true, focusVisible: conTeclado } as FocusOptions);
@@ -63,8 +64,10 @@ if (typeof window !== 'undefined') {
   }
 }
 
-/** El dedo apoyado en un botón: si se mueve, estaba desplazando la página. */
-let apoyado: { id: number; x: number; y: number; hora: number } | null = null;
+/** Los dedos apoyados en los botones. Uno que se corre bastante era para desplazar la página, no un toque. */
+const apoyados = new Map<number, { x: number; y: number; hora: number; boton: EventTarget | null; accion: (fijo: number) => void }>();
+const CORRIDO_PX = 32;
+if (typeof window !== 'undefined') for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, (e) => apoyados.delete((e as PointerEvent).pointerId));
 /** El momento del toque lo pone el navegador: aunque la página esté ocupada y lo atienda tarde, la hora es la real. */
 const horaDe = (e: Event) => { const ahora = performance.now(); return e.timeStamp > 0 && e.timeStamp <= ahora && ahora - e.timeStamp < 60_000 ? e.timeStamp : ahora; };
 
@@ -85,14 +88,16 @@ const alTocar = (accion: (fijo: number) => void) => (e: Event) => {
     const p = e as PointerEvent;
     if (p.type === 'pointerdown') {
       if (p.button > 0) return;
-      apoyado = { id: p.pointerId, x: p.clientX, y: p.clientY, hora: horaDe(p) };
+      apoyados.set(p.pointerId, { x: p.clientX, y: p.clientY, hora: horaDe(p), boton: p.currentTarget, accion });
       // Si no, al levantar el dedo el foco vuelve al botón de abajo
       e.preventDefault();
       return;
     }
-    const a = apoyado;
-    apoyado = null;
-    if (p.type !== 'pointerup' || a?.id !== p.pointerId || Math.hypot(p.clientX - a.x, p.clientY - a.y) > 12) return;
+    const a = apoyados.get(p.pointerId);
+    apoyados.delete(p.pointerId);
+    if (p.type !== 'pointerup' || !a || Math.hypot(p.clientX - a.x, p.clientY - a.y) > CORRIDO_PX) return;
+    // Con dos pulgares, el primero puede seguir apoyado en «Vi un relámpago»: ese toque va antes
+    for (const [id, b] of apoyados) if (b.hora < a.hora && b.boton !== a.boton) { apoyados.delete(id); b.accion(b.hora); }
     return accion(a.hora);
   }
   accion(horaDe(e));
@@ -100,8 +105,8 @@ const alTocar = (accion: (fijo: number) => void) => (e: Event) => {
 
 function segunSatelite(e: EstadoAhora): string {
   if (e.km === null) return ' Ahora no hay dato de rayos del satélite.';
-  if (e.km < 30) return ` El satélite detectó rayos ${distanciaTexto(e.km)} hace poco.`;
-  return e.nivel === 'alto' || e.nivel === 'peligro' ? ' El satélite detectó rayos a menos de 30 km en la última media hora.' : '';
+  if (e.cercano && e.km < 30) return ` El satélite detectó rayos ${distanciaTexto(e.km)} hace poco.`;
+  return e.km30 !== null && e.km30 < 30 ? ` El satélite detectó rayos ${distanciaTexto(e.km30)} en la última media hora.` : '';
 }
 
 const medidoPorVos = (hora: number, ahora: number) => procedencia({ tipo: 'med', por: 'por vos', hora, ahora });
@@ -142,19 +147,22 @@ function panel(t: Trueno, e: EstadoAhora, ahora: number): TemplateResult {
   </section>`;
 }
 
+/** Si el botón que tenía el foco desapareció, el foco va al de al lado y no al principio de la página */
+const alBoton = () => requestAnimationFrame(() => { if (document.activeElement === document.body) document.getElementById('tr-vi')?.focus({ preventScroll: true }); });
+
 function tira(t: Trueno, ms: number, e: EstadoAhora): TemplateResult {
   if (ms === 0) return html`<div class="tr-tira lista">
     <p><b>Pasaron 30 minutos desde el último trueno que marcaste.</b> Con eso solo no alcanza para salir: mirá también <a href="#estado">los rayos de arriba</a>.${juntar(segunSatelite(e))}</p>
-    <button type="button" @click=${() => t.borrarCuenta()}>Cerrar</button></div>`;
+    <button type="button" @click=${() => { t.borrarCuenta(); alBoton(); }}>Cerrar</button></div>`;
   return html`<div class="tr-tira"><i class="tr-pasa" aria-hidden="true"><i data-tr="gastado" style=${`width:${gastado(ms)}`}></i></i>
     <p role="timer"><b data-tr="cuenta" .textContent=${relojito(ms)}></b> <span>para cumplir 30\u00a0minutos sin truenos</span></p>
-    <button type="button" aria-label=${t.porBorrar ? 'Confirmar: borrar la cuenta de 30 minutos' : 'Borrar la cuenta de 30 minutos'} @click=${() => t.pedirBorrar()}>${t.porBorrar ? '¿Seguro?' : 'Borrar'}</button></div>`;
+    <button type="button" aria-label=${t.porBorrar ? 'Confirmar: borrar la cuenta de 30 minutos' : 'Borrar la cuenta de 30 minutos'} @click=${() => { t.pedirBorrar(); alBoton(); }}>${t.porBorrar ? '¿Seguro?' : 'Borrar'}</button></div>`;
 }
 
 /** Barra fija: el aviso del SMN, los dos botones de trueno y, si corre, la cuenta de 30 minutos. */
 export function barra(t: Trueno, e: EstadoAhora, ahora: number): TemplateResult {
   const vi = alTocar((s) => t.vi(s)), oi = alTocar((s) => t.oi(s));
-  const ms = t.restante(ahora);
+  const ms = t.restante();
   return html`<div class="pie">
     <p class="oculto" role="status">${t.anuncio}</p>
     ${t.fase ? panel(t, e, ahora) : nothing}
@@ -168,7 +176,7 @@ export function barra(t: Trueno, e: EstadoAhora, ahora: number): TemplateResult 
 }
 
 export function seccionTrueno(t: Trueno, ahora: number): TemplateResult {
-  const ms = t.restante(ahora);
+  const ms = t.restante();
   const pista = comparar(t.mediciones);
   return html`<h2>¿A qué distancia cayó?</h2>
     <p class="bajada">Tocá «Vi un relámpago» apenas lo veas y «Oí el trueno» cuando lo escuches: los botones están siempre abajo. Cada 3\u00a0segundos son cerca de 1\u00a0km.</p>

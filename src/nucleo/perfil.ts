@@ -51,7 +51,7 @@ export interface Tropopausa {
 /**
  * Tropopausa térmica. La OMM pide 2 °C/km, pero acá el perfil trae un nivel cada 1,5 a 2,5 km: a veces el quiebre no llega
  * a verse neto, y entonces se da un rango. Medido contra la tropopausa propia del GFS en 88 perfiles de dos años sobre Bell Ville:
- * cuando es clara, 94 % a menos de 1 km; cuando es un rango, 95 % adentro (con 1 km de tolerancia).
+ * cuando es clara, 94 % a menos de 1 km; cuando es un rango, 92 a 95 % adentro (con 1 km de tolerancia, según el lote de sondeos).
  */
 export function tropopausa(perfil: Nivel[]): Tropopausa | null {
   const baja = quiebre(perfil, 3), omm = quiebre(perfil, 2);

@@ -5,7 +5,7 @@ import { evaluar } from '../src/nucleo/estado';
 import { MIN } from '../src/nucleo/tiempo';
 import type { NucleoSeguido } from '../src/nucleo/nucleos';
 import { masNuevas } from '../src/ui/mapa';
-import { describirNucleo } from '../src/ui/seguimiento';
+import { describirNucleo, listaNucleos } from '../src/ui/seguimiento';
 import type { Ventana } from '../src/fuentes/rayos';
 
 const v = (fin: number, ...c: [number, number][]): Ventana => ({ inicio: fin - 5 * MIN, fin, cobertura: 1, cercano: null, celdas: c.map(([e, n]) => ({ e, n, peso: 1 })) });
@@ -41,15 +41,30 @@ describe('repetición guardada', () => {
 describe('texto del seguimiento', () => {
   const base: NucleoSeguido = { celdas: [{ e: 0, n: -40, peso: 1 }], e: 0, n: -60, peso: 1, cercaKm: 40, movimiento: null, confiable: false, llegada: { tipo: 'sin-estimar', motivo: 'El seguimiento de este núcleo es dudoso.' } };
   it('si es dudoso, no da hora ni velocidad', () => {
-    const d = describirNucleo(base);
+    const d = describirNucleo(base, 0);
     expect(d.titulo).toContain('Al sur');
     expect(String(d.mueve)).toBe('');
     expect(String(d.llega)).toMatch(/no hay hora de llegada/);
     expect(String(d.llega)).not.toMatch(/\d\d:\d\d/);
   });
   it('alejarse nunca se presenta como permiso para salir', () => {
-    const d = describirNucleo({ ...base, confiable: true, movimiento: { ve: 0, vn: -40, kmh: 40, hacia: 180, sigma: 8 }, llegada: { tipo: 'se-aleja' } });
+    const d = describirNucleo({ ...base, confiable: true, movimiento: { ve: 0, vn: -40, kmh: 40, hacia: 180, sigma: 8 }, llegada: { tipo: 'se-aleja' } }, 0);
     expect(String(d.llega)).toMatch(/no quiere decir que ya puedas salir/);
+  });
+  it('un horario que ya empezó o ya pasó no se da como algo que falta', () => {
+    const t = Date.UTC(2026, 11, 30, 5, 0);
+    const texto = (ahora: number) => {
+      const q = describirNucleo({ ...base, confiable: true, movimiento: null, llegada: { tipo: 'llega', desde: t, hasta: t + 20 * MIN, central: t + 10 * MIN } }, ahora);
+      return (q.llega as unknown as { strings: string[] }).strings.join('…');
+    };
+    expect(texto(t - 10 * MIN)).toMatch(/^Si sigue igual, llegaría entre/);
+    expect(texto(t + 5 * MIN)).toMatch(/en cualquier momento/);
+    expect(texto(t + 25 * MIN)).toMatch(/ya pasó: puede estar cerca/);
+  });
+  it('de varios núcleos encima se dice uno solo', () => {
+    const encima: NucleoSeguido = { ...base, cercaKm: 4, llegada: { tipo: 'encima' } };
+    const l = listaNucleos([encima, encima, { ...encima, cercaKm: 7 }], 0);
+    expect((l.values[0] as unknown[]).length).toBe(1);
   });
 });
 

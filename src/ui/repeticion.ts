@@ -2,7 +2,7 @@
 import { html, nothing, svg, type TemplateResult } from 'lit-html';
 import type { App } from '../app/app';
 import { DESDE, HASTA, type Punto, type Repeticion } from '../app/repeticion';
-import { MIN, horaLocal } from '../nucleo/tiempo';
+import { MIN, horaLocal, las } from '../nucleo/tiempo';
 import type { Mapa } from './mapa';
 import { ALCANCES } from './mapa';
 import V from '../datos/validacion.json';
@@ -19,13 +19,14 @@ function grafico(r: Repeticion, W: number, t: number, elegir: (i: number) => voi
   const linea = (k: 'km' | 'realKm') => r.serie.filter((s) => s[k] !== null).map((s) => `${x(s.t).toFixed(1)},${y(s[k]!).toFixed(1)}`).join(' ');
   const s = r.serie.find((q) => q.t === t);
   const tocar = alSenalar((e) => {
-    if (e.type === 'pointermove') return;
+    // Con el mouse, solo arrastrando: pasar por encima no cambia la hora
+    if (e.type === 'pointermove' && e.pointerType === 'mouse' && !e.buttons) return;
     const c = (e.currentTarget as SVGElement).getBoundingClientRect(), q = DESDE + ((((e.clientX - c.left) * W) / c.width - x0) / (W - x0 - der)) * (FIN - DESDE);
     let m = 0;
     r.serie.forEach((p, i) => { if (Math.abs(p.t - q) < Math.abs(r.serie[m]!.t - q)) m = i; });
     elegir(m);
   });
-  return html`<svg class="horas" viewBox=${`0 0 ${W} ${H}`} width=${W} height=${H} role="img" aria-label="Distancia al rayo más cercano entre las 00:00 y las 03:00, según la imagen y según el dato crudo. La tabla de abajo tiene los valores." @pointerdown=${tocar} @pointerup=${tocar}>
+  return html`<svg class="horas" viewBox=${`0 0 ${W} ${H}`} width=${W} height=${H} role="img" aria-label="Distancia al rayo más cercano entre las 00:00 y las 03:00, según la imagen y según el dato crudo. La tabla de abajo tiene los valores." @pointerdown=${tocar} @pointermove=${tocar} @pointerup=${tocar}>
     ${[0, 10, 30, 50, 80].map((k) => svg`<line x1=${x0} x2=${W - der} y1=${y(k)} y2=${y(k)} stroke=${k ? 'var(--linea)' : 'var(--tinta2)'} /><text class="ej" x=${x0 - 7} y=${y(k) + 4} text-anchor="end">${k}</text>`)}
     ${[0, 1, 2, 3].map((h) => svg`<text class="ej" x=${x(DESDE + h * 60 * MIN)} y=${H - 10} text-anchor=${h ? 'middle' : 'start'}>${horaLocal(DESDE + h * 60 * MIN)}</text>`)}
     <polyline points=${linea('realKm')} fill="none" stroke="var(--tinta)" stroke-width="2" stroke-linejoin="round" />
@@ -47,18 +48,18 @@ export function seccionRepeticion(app: App, m: Mapa, ancho: number): TemplateRes
   const s = r.serie[i]!;
   return html`${cab}
     <div class="escalas" role="group" aria-label="Alcance del mapa de la repetición">${ALCANCES.map((k) => html`<button type="button" aria-pressed=${k === m.alcance} @click=${() => { m.alcance = k; app.cambio(); }}>${con(k, 'km')}</button>`)}</div>
-    <div class="mapa"><canvas id="mapa-rep" role="img" aria-label=${`Mapa de la tormenta a las ${horaLocal(t)}`}></canvas><p class="cuando"><b>${horaLocal(t)}</b> 30/12/2026</p></div>
+    <div class="mapa"><canvas id="mapa-rep" role="img" aria-label=${`Mapa de la tormenta a ${las(t)}`}></canvas><p class="cuando"><b>${horaLocal(t)}</b> 30/12/2026</p></div>
     <div class="tiempo-mapa">
       <button type="button" class="chico" @click=${() => (m.andando ? (m.parar(), app.cambio()) : m.andar())}>${m.andando ? 'Pausa' : 'Ver'}</button>
       <input type="range" min="0" max=${T.length - 1} .value=${String(i)} aria-label="Hora de la repetición" aria-valuetext=${horaLocal(t)} @input=${(x: Event) => ir(+(x.target as HTMLInputElement).value)} /></div>
-    <div class="habria"><p class="nota">A las ${horaLocal(t)} habría dicho:</p><p class="dicho">${juntar(l.estado.titulo)}</p>
+    <div class="habria"><p class="nota">A ${las(t)} habría dicho:</p><p class="dicho">${juntar(l.estado.titulo)}</p>
       <p><span class="sello ${l.estado.nivel}">${l.estado.nombreNivel}</span>${juntar(l.estado.consejo)}</p>
       ${l.estado.detalle.map((q) => html`<p class="nota">${juntar(q)}</p>`)}</div>
-    ${l.nucleos.length ? listaNucleos(l.nucleos.filter((q) => q.llegada.tipo !== 'encima')) : nothing}
+    ${l.nucleos.length ? listaNucleos(l.nucleos.filter((q) => q.llegada.tipo !== 'encima'), t) : nothing}
     <h3 class="sub">Rayo más cercano, km</h3>
     <p class="claves"><span><i class="cl real"></i>Dato crudo: <b>${s.realKm === null ? 'ninguno' : con(s.realKm, 'km')}</b></span><span><i class="cl img"></i>Detectado en la imagen: <b>${s.km === null ? 'ninguno' : con(s.km, 'km')}</b></span></p>
     ${ancho ? grafico(r, ancho, t, ir) : nothing}
-    <p class="pro"><i class="t-med"></i><b>Medido</b> por GOES-19, 30/12/2026, ${horaLocal(t)}. Infrarrojo de las ${v.ir ? horaLocal(v.ir.t) : '—'}, vía NASA GIBS.${r.faltaIR ? ` Faltan ${r.faltaIR} imágenes infrarrojas.` : ''}</p>
+    <p class="pro"><i class="t-med"></i><b>Medido</b> por GOES-19, 30/12/2026, ${horaLocal(t)}. ${v.ir ? `Infrarrojo de ${las(v.ir.t)}, vía NASA GIBS.` : 'Falta el infrarrojo de esta hora.'}${r.faltaIR ? ` Faltan ${r.faltaIR} imágenes infrarrojas.` : ''}</p>
     <details><summary>Ver los valores en una tabla</summary><div class="corre"><table><thead><tr><th>Hora</th><th>Imagen, km</th><th>Crudo, km</th><th>Diferencia</th></tr></thead>
       <tbody>${r.serie.map((q) => html`<tr><td>${horaLocal(q.t)}</td><td>${kms(q.km)}</td><td>${kms(q.realKm)}</td><td>${dif(q)}</td></tr>`)}</tbody></table></div></details>`;
 }

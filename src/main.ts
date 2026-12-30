@@ -34,7 +34,7 @@ const trueno = crearTrueno(() => app.cambio(), () => app.suelo(reloj.ahora()).t)
 const avisos = new Avisos(() => app.cambio(), () => void app.rayos.pedir());
 app.vigilando = () => avisos.prendido;
 
-const mapa = new Mapa(app, 'mapa', () => app.historia.tiempos);
+const mapa = new Mapa(app, 'mapa', () => app.historia.tiempos, 'ahora');
 const mapaRep = new Mapa(app, 'mapa-rep', () => app.repeticion.tiempos);
 
 const SECCIONES = [
@@ -76,11 +76,11 @@ function pintar(): void {
         </div>
       </div>
       <div class="par">
-        <section id="dias">${sieteDias(app, ahora)}</section>
+        <section id="dias">${sieteDias(app, e, ahora)}</section>
         <section id="indice">${indice(app, e, ahora)}</section>
       </div>
       <div class="par">
-        <section id="trueno">${seccionTrueno(trueno, Date.now())}</section>
+        <section id="trueno">${seccionTrueno(trueno, ahora)}</section>
         <section id="avisos">${seccionAvisos(avisos)}</section>
       </div>
       <div class="par">
@@ -122,8 +122,10 @@ function pintar(): void {
       </footer>
     </div>
   </main>
-  ${barra(trueno, e, Date.now())}`, raiz);
+  ${barra(trueno, e, ahora)}`, raiz);
   app.extras.observar(raiz);
+  // El panel del trueno flota sobre la página: lo que se recorre con el teclado tiene que quedar arriba de él
+  document.documentElement.style.setProperty('--panel', `${trueno.fase ? document.getElementById('tr-panel')?.offsetHeight ?? 0 : 0}px`);
   const tSuelo = app.suelo(ahora).t ?? corte?.perfil[0]?.t ?? null;
   dibujarCorte(app, corte, tSuelo, col);
   mapa.dibujar(vista, corte?.perfil ?? [], tSuelo, mapa.cuadro === null ? app.nucleos(ahora) : [], col);

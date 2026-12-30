@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { colores, contraste, css } from '../src/ui/color';
+import { colorNube } from '../src/ui/mapa';
 
 describe('contraste con cualquier cielo', () => {
   it('la letra se lee a toda hora y con cualquier nubosidad', () => {
@@ -20,6 +21,12 @@ describe('contraste con cualquier cielo', () => {
       }
     }
     expect([...new Set(malos)].slice(0, 12)).toEqual([]);
+  });
+  it('los rayos de ahora se distinguen sobre cualquier nube, de día y de noche', () => {
+    for (const sol of [-30, 40]) {
+      const c = colores(sol, 1);
+      for (let t = 10; t >= -85; t -= 5) expect(contraste(c.tinta.rayo, colorNube(t, c.oscuro)), `sol ${sol}, ${t} °C`).toBeGreaterThan(3);
+    }
   });
   it('convierte bien blanco y negro', () => {
     expect(css([1, 0, 0])).toBe('#ffffff');

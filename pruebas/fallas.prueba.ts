@@ -5,7 +5,7 @@ import { Trueno } from '../src/app/trueno';
 import { recuperar } from '../src/fuentes/guardado';
 import { RayosCrudos } from '../src/fuentes/rayos';
 import { pedir } from '../src/fuentes/red';
-import { reloj } from '../src/nucleo/tiempo';
+import { Reloj, reloj } from '../src/nucleo/tiempo';
 
 const MIN = 60_000;
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); reloj.ajustar(Date.now()); });
@@ -47,15 +47,75 @@ describe('relojes', () => {
     vi.advanceTimersByTime(MIN + 1);
     expect(e.cumplida).toBe(true);
   });
-  it('un dato del futuro delata al teléfono atrasado; uno con el atraso normal, no', () => {
-    reloj.ajustar(Date.now() - 20_000);
-    expect(reloj.desfase).toBe(0);
-    const real = Date.now() + 60 * MIN;
-    reloj.ajustar(real);
-    expect(Math.abs(reloj.ahora() - real)).toBeLessThan(MIN);
+  describe('hora del teléfono', () => {
+    const T = Date.UTC(2026, 11, 30, 5, 0);
+    /** @param error cuánto adelanta (+) o atrasa (−) el teléfono, min */
+    const telefono = (error: number) => { vi.useFakeTimers({ now: T + error * MIN, toFake: ['Date', 'performance'] }); return new Reloj(); };
+    const real = () => T + performance.now();
+    const pasa = (min: number) => vi.advanceTimersByTime(min * MIN);
+
+    it('un dato del futuro delata al teléfono atrasado; uno con el atraso normal, no', () => {
+      const r = telefono(0);
+      r.ajustar(real() - 20_000, true);
+      expect(r.desfase).toBe(0);
+      const a = telefono(-60);
+      a.ajustar(real() - 20_000, true);
+      expect(Math.abs(a.ahora() - real())).toBeLessThan(MIN);
+    });
+    it('un dato más viejo no deshace la corrección: falla el directo y la imagen viene con 25 min de atraso', () => {
+      const r = telefono(-60);
+      r.ajustar(real() - 20_000, true);
+      pasa(3);
+      r.ajustar(real() - 25 * MIN);
+      expect(Math.abs(r.ahora() - real())).toBeLessThan(MIN);
+    });
+    it('el servidor corrige para los dos lados', () => {
+      for (const error of [-90, -5, 5, 40, 90]) {
+        const r = telefono(error);
+        r.fijar(real());
+        expect(Math.abs(r.ahora() - real())).toBeLessThan(1000);
+      }
+      const bien = telefono(1);
+      bien.fijar(real());
+      expect(bien.desfase).toBe(0);
+    });
+    it('un servidor con la hora atrasada no le gana al satélite', () => {
+      const r = telefono(0);
+      r.ajustar(real() - 20_000, true);
+      r.fijar(real() - 45 * MIN);
+      expect(r.desfase).toBe(0);
+      const otro = telefono(0);
+      otro.fijar(real() - 45 * MIN);
+      otro.ajustar(real() - 20_000, true);
+      expect(Math.abs(otro.ahora() - real())).toBeLessThan(MIN);
+    });
+    it('si lo corrigen con la página abierta, la hora no se corre', () => {
+      for (const error of [-60, 60]) {
+        const r = telefono(error);
+        r.fijar(real());
+        pasa(5);
+        vi.setSystemTime(real());
+        // Para adelante no se distingue de haber dormido: hasta preguntar, los datos parecen más viejos y no más nuevos
+        expect(r.ahora() - real()).toBeGreaterThanOrEqual(-1000);
+        r.fijar(real());
+        expect(Math.abs(r.ahora() - real())).toBeLessThan(1000);
+        expect(r.continuo() / MIN).toBeCloseTo(5, 1);
+      }
+    });
+    it('sin servidor, después de corregirlo alcanza con el dato directo', () => {
+      const r = telefono(-60);
+      r.ajustar(real() - 20_000, true);
+      vi.setSystemTime(real());
+      expect(r.ahora() - real()).toBeGreaterThan(50 * MIN);
+      r.ajustar(real() - 25 * MIN); // la imagen no alcanza
+      expect(r.ahora() - real()).toBeGreaterThan(50 * MIN);
+      r.ajustar(real() - 20_000, true);
+      expect(r.ahora()).toBe(real());
+    });
   });
   it('se piden todos los archivos desde hace media hora, sin suponer qué hora es: sirve en el cambio de año y con el reloj atrasado', async () => {
     vi.useFakeTimers({ now: Date.UTC(2027, 0, 1, 0, 10), toFake: ['Date'] });
+    Object.assign(reloj, new Reloj());
     const urls: string[] = [];
     vi.stubGlobal('fetch', async (u: string) => { urls.push(u); return new Response('<ListBucketResult></ListBucketResult>'); });
     await expect(new RayosCrudos().actualizar(30, () => {})).rejects.toThrow(/no publicó/);

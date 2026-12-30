@@ -36,7 +36,7 @@ export class Mapa {
   private planos = new Map<Linea, Linea>();
 
   /** @param id del canvas; @param tiempos los de la animación que maneja este mapa */
-  constructor(private readonly app: App, private readonly id: string, private readonly tiempos: () => number[]) {
+  constructor(private readonly app: App, private readonly id: string, private readonly tiempos: () => number[], private readonly alTerminar: 'ahora' | 'quedarse' = 'quedarse') {
     Mapa.fondo ??= Promise.all([fetch('/geo/base.json').then((r) => r.json()), fetch('/geo/pueblos.json').then((r) => r.json())]) as Promise<[Base, Pueblo[]]>;
     Mapa.fondo.then(([b, p]) => { this.base = b; this.pueblos = p; this.firma = ''; app.cambio(); })
       .catch(() => { Mapa.fondo = null; /* sin líneas de fondo el mapa igual sirve: tiene círculos, norte y escala */ });
@@ -63,13 +63,19 @@ export class Mapa {
 
   andar(): void {
     const n = this.tiempos().length;
+    this.parar();
     this.andando = true;
     if (this.cuadro === null || this.cuadro >= n - 1) this.cuadro = 0;
     this.app.cambio();
     const paso = () => {
       if (!this.andando) return;
       this.cuadro = (this.cuadro ?? 0) + 1;
-      if (this.cuadro >= n - 1) { this.cuadro = n - 1; this.andando = false; } else this.reloj = window.setTimeout(paso, 420);
+      if (this.cuadro >= n - 1) {
+        this.cuadro = n - 1;
+        this.andando = false;
+        // Terminada, vuelve al presente: un cuadro viejo quieto se confunde con lo que pasa ahora
+        if (this.alTerminar === 'ahora') this.reloj = window.setTimeout(() => { this.cuadro = null; this.app.cambio(); }, 1500);
+      } else this.reloj = window.setTimeout(paso, 420);
       this.app.cambio();
     };
     this.reloj = window.setTimeout(paso, 420);
@@ -79,7 +85,7 @@ export class Mapa {
     const d = this.app.rayos.v, ahora = reloj.ahora();
     const fresco = d && ahora - d.fin < 30 * MIN;
     this.cuadro = null;
-    await this.app.historia.cargar(fresco ? d.fin : Math.floor(ahora / (5 * MIN)) * 5 * MIN, !!fresco, this.app.ir.v, 250);
+    await this.app.historia.cargar(fresco ? d.fin : Math.floor(ahora / (5 * MIN)) * 5 * MIN, this.app.ir.v, 250);
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.andar();
     else { this.cuadro = 0; this.app.cambio(); }
   }
@@ -145,7 +151,7 @@ export class Mapa {
       const cs = nuevas.filter((q) => (v.t - q.fin) / MIN >= a - 0.5 && (v.t - q.fin) / MIN < b - 0.5 && Math.abs(q.e) < al + 6 && Math.abs(q.n) < al + 6);
       if (al === 30) {
         g.fillStyle = css(c) + '4d';
-        for (const q of cs) { g.beginPath(); g.ellipse(X(q.e), Y(q.n), 4 * e, 5 * e, 0, 0, 7); g.fill(); g.strokeStyle = css(c); g.lineWidth = 1.5; g.stroke(); }
+        for (const q of cs) { g.beginPath(); g.ellipse(X(q.e), Y(q.n), 4 * e, 5 * e, 0, 0, 7); g.fill(); g.strokeStyle = halo; g.lineWidth = 4; g.stroke(); g.strokeStyle = css(c); g.lineWidth = 2; g.stroke(); }
         continue; // de cerca, la celda entera: un punto daría una precisión que no hay
       }
       g.fillStyle = css(c); g.strokeStyle = col.oscuro ? '#0a0f1acc' : '#ffffffcc'; g.lineWidth = 1;
@@ -285,9 +291,9 @@ export class Mapa {
 }
 
 /** De noche, más clara cuanto más fría; de día, más oscura. */
-function colorNube(t: number, oscuro: boolean): OKLCH {
+export function colorNube(t: number, oscuro: boolean): OKLCH {
   const k = lim((5 - t) / 80);
-  return oscuro ? mix([0.17, 0.03, 250], [0.58, 0.02, 245], k ** 1.25) : mix([0.9, 0.045, 110], [0.6, 0.05, 250], k ** 1.1);
+  return oscuro ? mix([0.17, 0.03, 250], [0.58, 0.02, 245], k ** 1.25) : mix([0.9, 0.045, 110], [0.74, 0.05, 250], k ** 1.1);
 }
 
 /** Cada celda del sensor una sola vez, con la hora de su actividad más nueva. Dos marcas a menos de 4 km son la misma celda. */
@@ -358,7 +364,7 @@ export function seccionMapa(app: App, m: Mapa, v: Vista, ahora: number, col: Col
         : a + b + c === 0 ? (v.sinRayos ? 'El dato de rayos está incompleto.' : `${mayuscula(lapso)} no se detectaron rayos a menos de ${con(100, 'km')}.`)
         : html`Zonas con rayos ${lapso}: <b>${a}</b> a menos de 10 km, <b>${b}</b> entre 10 y 50, <b>${c}</b> entre 50 y 100. Cada zona es una celda del sensor, de unos 8 por 10 km.`}${vistos && sinVer >= 5 ? ` De ese rato faltan ver ${sinVer} minutos.` : ''}${viejo ? html` <b>No se sabe qué pasa ahora.</b>` : ''}</p></div>
     <div class="escalas" role="group" aria-label="Alcance del mapa">${ALCANCES.map((k) => html`<button type="button" aria-pressed=${k === m.alcance} @click=${() => { m.alcance = k; m.tocado = null; app.cambio(); }}>${con(k, 'km')}</button>`)}</div>
-    <div class="mapa"><canvas id="mapa" role="img" aria-label=${`Mapa de ${m.alcance} km alrededor de Bell Ville a las ${horaLocal(v.t)}. ${a + b + c} zonas con rayos a menos de 100 km. Con las flechas se mide la distancia a un punto.`} tabindex="0" @click=${tocar} @keydown=${mover}></canvas>
+    <div class="mapa"><canvas id="mapa" role="img" aria-label=${`Mapa de ${m.alcance} km alrededor de Bell Ville a ${las(v.t)}. ${a + b + c} zonas con rayos a menos de 100 km. Con las flechas se mide la distancia a un punto.`} tabindex="0" @click=${tocar} @keydown=${mover}></canvas>
       ${vivo ? nothing : html`<p class="cuando"><b>${horaLocal(v.t)}</b> ${edadTexto(v.t, ahora)}</p>`}
       ${avisosMapa.length ? html`<p class=${cargando ? 'hueco busca' : 'hueco'} role="status">${avisosMapa.join(' ')}</p>` : nothing}</div>
     <p class="punto" aria-live="polite">${p ? html`Ese punto está a <b>${con(d, 'km')}</b> ${d! < 1 ? '' : `al ${nombreRumbo((Math.atan2(p.e, p.n) * 180) / Math.PI)}`}.` : 'Tocá el mapa para medir una distancia.'}</p>
@@ -370,12 +376,13 @@ export function seccionMapa(app: App, m: Mapa, v: Vista, ahora: number, col: Col
         <button type="button" class="chico" ?disabled=${vivo} @click=${() => { m.parar(); m.cuadro = null; app.cambio(); }}>Ahora</button>`
       : h.estado === 'cargando' ? html`<p role="status">Bajando las últimas 2 horas: ${h.hechas} de ${h.total}</p><progress max=${h.total} value=${h.hechas}></progress>`
       : html`<button type="button" class="chico" @click=${() => void m.pedirHistoria()}>Ver las últimas 2 horas</button><span class="nota">Baja unos 8 MB.</span>`}</div>
-    ${h.estado === 'lista' && (f.ir.length || f.rayos.length) ? html`<p class="falta">No se pudieron traer estas imágenes: ${[...f.rayos.map((t) => `rayos ${horaLocal(t)}`), ...f.ir.map((t) => `infrarrojo ${horaLocal(t)}`)].join(', ')}.</p>` : nothing}
-    ${h.estado === 'lista' && ahora - h.fin > 10 * MIN ? html`<p class="nota">La animación termina a las ${horaLocal(h.fin)}. <button type="button" class="enlace" @click=${() => void m.pedirHistoria()}>Traer lo nuevo</button></p>` : nothing}
+    ${h.estado === 'lista' && (f.ir.length || f.rayos.length) ? html`<p class="falta">Estas imágenes no llegaron, o todavía no están publicadas: ${[...f.rayos.map((t) => `rayos ${horaLocal(t)}`), ...f.ir.map((t) => `infrarrojo ${horaLocal(t)}`)].join(', ')}.</p>` : nothing}
+    ${h.estado === 'lista' && ahora - h.fin > 10 * MIN ? html`<p class="nota">La animación termina a ${lasHoras(h.fin, ahora)}. <button type="button" class="enlace" @click=${() => void m.pedirHistoria()}>Traer lo nuevo</button></p>` : nothing}
     <ul class="edades"><li><i style="width:12px;height:12px;background:var(--rayo)"></i>Rayos de ${horaLocal(v.t - 10 * MIN)} a ${horaLocal(v.t)}</li><li><i style="width:10px;height:10px;background:var(--rayo2)"></i>${horaLocal(v.t - 20 * MIN)} a ${horaLocal(v.t - 10 * MIN)}</li><li><i style="width:8px;height:8px;background:var(--rayo3)"></i>${horaLocal(v.t - 30 * MIN)} a ${horaLocal(v.t - 20 * MIN)}</li></ul>
     <div class="nubes" aria-hidden="true"><i style=${`background:linear-gradient(90deg,${[5, -15, -35, -55, -75].map((t) => css(colorNube(t, col.oscuro))).join()})`}></i><span>sin nube alta</span><span>−35 °C</span><span>−75 °C, muy alta</span></div>
     ${app.rayos.v && vivo ? procedencia({ tipo: 'med', por: '(rayos) por GOES-19', hora: v.t, ahora, lectura: app.rayos }) : vivo ? falta('dato de rayos', app.rayos)
-      : html`<p class="pro"><i class="t-med"></i><b>Medido</b> (rayos) por GOES-19, ${horaConDia(v.t, ahora)}. Las imágenes de la animación son más chicas y pueden no mostrar algún rayo suelto.</p>`}
-    ${v.ir ? procedencia({ tipo: 'med', por: '(infrarrojo) por GOES-19 vía NASA GIBS', hora: v.ir.t, ahora: vivo ? ahora : v.t, ...(vivo ? { lectura: app.ir } : {}) }) : vivo ? falta('imagen infrarroja', app.ir) : html`<p class="falta">No hay infrarrojo para esta hora.</p>`}
+      : html`<p class="pro"><i class="t-med"></i><b>Medido</b> (rayos) por GOES-19, ${horaConDia(v.t, ahora)}, ${edadTexto(v.t, ahora)}. Las imágenes de la animación son más chicas y pueden no mostrar algún rayo suelto.</p>`}
+    ${v.ir ? (vivo ? procedencia({ tipo: 'med', por: '(infrarrojo) por GOES-19 vía NASA GIBS', hora: v.ir.t, ahora, lectura: app.ir })
+      : html`<p class="pro"><i class="t-med"></i><b>Medido</b> (infrarrojo) por GOES-19 vía NASA GIBS, ${horaConDia(v.ir.t, ahora)}, ${edadTexto(v.ir.t, ahora)}.</p>`) : vivo ? falta('imagen infrarroja', app.ir) : html`<p class="falta">No hay infrarrojo para esta hora.</p>`}
     <p class="nota">${vivo && app.nucleos(ahora).some((q) => q.confiable) ? 'Las flechas muestran cuánto avanzaría cada tormenta en 30 minutos. ' : ''}La raya que cruza Bell Ville marca por dónde pasa el corte de arriba. Las nubes altas están corregidas por la mirada oblicua del satélite. No hay radar en este mapa: el servicio abierto que se probó (RainViewer) no cubre esta zona.</p>`;
 }

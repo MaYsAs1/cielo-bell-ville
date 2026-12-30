@@ -1,8 +1,8 @@
 .oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 
 /* Barra fija. El renglón de abajo es `.barra` (estilos.css): el corte mide su alto, así que la cuenta va afuera */
-.pie { position: sticky; bottom: 0; z-index: 9; background: var(--barra-f); color: var(--barra-t) }
-.pie button { cursor: pointer; border: 0; border-radius: 0; background: none; color: inherit; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none }
+.pie { position: sticky; bottom: 0; z-index: 11; background: var(--barra-f); color: var(--barra-t) }
+.pie button { cursor: pointer; border: 0; border-radius: 0; background: none; color: inherit; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none }
 .pie .barra { position: static; min-height: calc(max(64px, var(--barra)) + env(safe-area-inset-bottom)) }
 .pie .barra p { position: relative; flex: 1; padding: 6px 8px 6px 14px; font-size: 0.8125rem; line-height: 1.28 }
 .pie .barra { flex-wrap: wrap }
@@ -14,11 +14,11 @@
 .pie button:active { opacity: .7 }
 
 /* Cuenta de 30 minutos: una regla con marcas cada 5 */
-.tr-tira { position: relative; display: flex; align-items: center; min-height: 48px; padding-top: 7px; border-bottom: 1.5px solid var(--barra-l) }
-.tr-tira p { flex: 1; padding: 4px 0 5px 14px; font-size: 0.875rem; line-height: 1.25 }
+.tr-tira { position: relative; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; min-height: 48px; padding-top: 7px; border-bottom: 1.5px solid var(--barra-l) }
+.tr-tira p { flex: 1 1 9em; min-width: 0; padding: 4px 0 5px 14px; font-size: 0.875rem; line-height: 1.25 }
 .tr-tira b { font-weight: 680 }
-.tr-tira [role=timer] { display: flex; align-items: center; gap: 9px }
-.tr-tira [role=timer] span { max-width: 22ch; line-height: 1.2 }
+.tr-tira [role=timer] { display: flex; flex-wrap: wrap; align-items: center; gap: 0 9px }
+.tr-tira [role=timer] span { flex: 1 1 6em; max-width: 22ch; line-height: 1.2 }
 .tr-tira [role=timer] b { font-size: 1.3125rem; font-variant-numeric: tabular-nums; min-width: 2.5em }
 .tr-tira button { align-self: stretch; min-height: 44px; min-width: 5.4em; padding: 0 12px; font-size: 0.9375rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px }
 .tr-tira.lista { padding: 6px 0 }
@@ -27,7 +27,7 @@
 .tr-pasa i { position: absolute; left: 0; top: 0; height: 4px; background: var(--barra-t) }
 
 /* Panel: la regla de la página sigue acá, pero mide distancia */
-.tr-panel { position: absolute; left: 0; right: 0; bottom: 100%; display: grid; grid-template-columns: var(--regla) minmax(0, 1fr); max-height: calc(100vh - var(--pie, 112px) - var(--cartel, 0px)); max-height: calc(100dvh - var(--pie, 112px) - var(--cartel, 0px)); overflow-y: auto; overscroll-behavior: contain; background: var(--hondo); color: var(--tinta); border-top: 1.5px solid var(--tinta) }
+.tr-panel { position: absolute; left: 0; right: 0; bottom: 100%; display: grid; grid-template-columns: var(--regla) minmax(0, 1fr); max-height: calc(100vh - var(--pie, 112px) - var(--cartel, 0px)); max-height: max(100dvh - var(--pie, 112px) - var(--cartel, 0px), min(12rem, 100dvh - var(--pie, 112px))); overflow-y: auto; overscroll-behavior: contain; background: var(--hondo); color: var(--tinta); border-top: 1.5px solid var(--tinta) }
 .pie .tr-panel:focus { outline: 0 }
 .pie .tr-cuerpo :focus-visible { outline-color: var(--foco); outline-offset: 3px }
 .tr-regla { position: relative; margin: 26px 0 14px; border-right: 1.5px solid var(--tinta); background: linear-gradient(0deg, var(--tinta) 1.5px, transparent 1.5px) 100% 100% / 7px calc(100% / 24) repeat-y }
@@ -36,14 +36,14 @@
 .tr-regla .tr-u { bottom: 100% } .tr-regla .tr-u::after { content: none }
 .tr-regla i { position: absolute; bottom: 0; right: -6px; width: 6px; background: var(--rayo) }
 .tr-cuerpo { padding: 14px var(--der) 14px calc(var(--borde) - var(--regla)) }
-.tr-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px }
-.tr-cab h2 { font-size: 1.25rem; line-height: 1.15; font-weight: 640; font-stretch: 92%; align-self: center; text-wrap: balance }
+.tr-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px }
+.tr-cab h2 { flex: 1 1 6em; min-width: 0; font-size: 1.25rem; line-height: 1.15; font-weight: 640; font-stretch: 92%; align-self: center; text-wrap: balance }
 .tr-cab .chico { flex: none; margin: 0; border: 1.5px solid currentColor }
 .tr-crono { margin: 10px 0 14px }
 .tr-crono p:first-child { font-size: 1.875rem; line-height: 1; font-weight: 500 }
 .tr-crono b { font-size: 4.25rem; font-weight: 600; font-stretch: 84%; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
 .tr-crono p + p { margin-top: 6px; font-size: 1rem; color: var(--tinta2) }
-.pie .tr-grande { display: block; width: 100%; min-height: 128px; background: var(--rayo); color: var(--riesgo-t); font-size: 2rem; font-weight: 680; font-stretch: 92% }
+.pie .tr-grande { display: block; width: 100%; min-height: 128px; background: var(--rayo); color: var(--riesgo-t); font-size: min(2rem, 11vw); font-weight: 680; font-stretch: 92% }
 .tr-cab .tr-km { font-size: 2rem; line-height: 1.2; font-stretch: 90% }
 .tr-margen { margin-top: 8px; font-size: 0.9688rem }
 .tr-consejo { margin-top: 10px; font-size: 1rem; line-height: 1.35; font-weight: 520 }
@@ -65,6 +65,7 @@
 .tr-pista small { position: absolute; font-size: 0.7812rem; line-height: 16px; transform: translateX(-50%) }
 .tr-pista small:first-child { transform: none }
 
+@media (max-width: 15em) { .tr-lista li { grid-template-columns: repeat(3, auto); justify-content: space-between } .tr-lista .tr-pista { display: none } }
 @media (max-width: 19em) {
   .pie .barra p { flex-basis: 100% }
   .pie .barra button, .pie .barra .vi { flex: 1 }
@@ -81,15 +82,15 @@
   .tr-cuerpo { padding: 20px 24px 20px 24px }
 }
 /* Teléfono acostado: el cronómetro al lado del botón */
-@media (max-height: 460px) {
-  .pie:has(.tr-panel) .tr-tira { display: none }
+@media (max-height: 36em) { .pie:has(.tr-panel) .tr-tira { display: none } .tr-cuerpo { padding-top: 10px } .tr-crono { margin: 6px 0 8px } .tr-crono b { font-size: 3rem } .pie .tr-grande { min-height: 88px } }
+@media (max-height: 24em) and (max-width: 479px) { .tr-cuerpo:has(.tr-grande) { display: flex; flex-direction: column; gap: 8px } .tr-crono { order: 1 } .tr-cuerpo:has(.tr-grande) .nota { order: 2 } }
+@media (max-height: 460px) { .cartel p { padding: 6px 12px 6px 14px; font-size: 0.875rem } .cartel b { display: inline; font-size: inherit } .cartel button { min-height: 44px } }
+@media (max-height: 460px) and (min-width: 480px) {
   .tr-regla { min-height: 170px }
-  .cartel p { padding: 6px 12px 6px 14px; font-size: 0.875rem } .cartel b { display: inline; font-size: inherit }
-  .cartel button { min-height: 44px }
   .tr-cuerpo:has(.tr-grande) { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px }
   .tr-cuerpo:has(.tr-grande) .tr-cab { grid-column: 1/-1; margin-bottom: 10px }
   .pie .tr-grande { min-height: 88px }
   .tr-crono { margin: 0 }
   .tr-crono b { font-size: 3.125rem }
 }
-@media (forced-colors: active) { .pie button, .tr-grande { border: 1px solid } .tr-regla i, .tr-pista i, .tr-pasa i { background: CanvasText } }
+@media (forced-colors: active) { .pie button, .pie .barra .vi, .pie .tr-grande { border: 1px solid } .pie { border-top: 2px solid } .tr-regla i, .tr-pista i, .tr-pasa i { background: CanvasText } }

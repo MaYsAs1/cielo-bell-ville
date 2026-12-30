@@ -11,7 +11,7 @@ export interface EntradaIndice {
   rafaga: number | null;
   /** % */
   probLluvia: number | null;
-  /** Distancia al rayo más cercano, km. Infinity = dato bueno, sin rayos. null = FALTA el dato. */
+  /** Distancia al rayo más cercano de los últimos 30 min, km. Infinity = dato bueno, sin rayos. null = FALTA el dato. */
   rayoKm: number | null;
 }
 
@@ -58,7 +58,7 @@ export function calcularIndice(e: EntradaIndice): Indice {
     },
     { id: 'probLluvia', nombre: 'Probabilidad de lluvia', regla: '0 a 100 %', maximo: 15, valor: e.probLluvia, aporte: con(e.probLluvia, (v) => 15 * rampa(v, 0, 100)) },
     { id: 'rafaga', nombre: 'Ráfagas', regla: '40 a 90 km/h', maximo: 10, valor: e.rafaga, aporte: con(e.rafaga, (v) => 10 * rampa(v, 40, 90)) },
-    { id: 'rayoKm', nombre: 'Rayos cerca', regla: '100 a 10 km', maximo: 25, valor: e.rayoKm, aporte: con(e.rayoKm, (v) => 25 * (1 - rampa(v, 10, 100))) },
+    { id: 'rayoKm', nombre: 'Rayos cerca', regla: '100 a 10 km, con el más cercano de los últimos 30 minutos', maximo: 25, valor: e.rayoKm, aporte: con(e.rayoKm, (v) => 25 * (1 - rampa(v, 10, 100))) },
   ];
   const conDato = factores.filter((f) => f.aporte !== null);
   const sobre = conDato.reduce((s, f) => s + f.maximo, 0);

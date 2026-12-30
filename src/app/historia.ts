@@ -24,13 +24,15 @@ export class Historia {
   total = 0;
   fin = 0;
   private ventanas: Ventana[] = [];
+  /** Las que la página ya tenía al cargar. Copiadas: las del vivo siguen de largo y vaciarían los últimos cuadros */
+  private vivas: Ventana[] = [];
   private campos: CampoIR[] = [];
   private faltanIR: number[] = [];
 
   /** @param vivo ventanas de los últimos 30 min que ya tiene la página */
   constructor(private readonly cambio: () => void, private readonly vivo: () => Ventana[]) {}
 
-  async cargar(fin: number, hayVivo: boolean, ultimaIR: CampoIR | null, radioKm: number): Promise<void> {
+  async cargar(fin: number, ultimaIR: CampoIR | null, radioKm: number): Promise<void> {
     if (this.estado === 'cargando') return;
     this.estado = 'cargando';
     this.fin = fin;
@@ -40,7 +42,11 @@ export class Historia {
     this.ventanas = this.ventanas.filter((v) => v.inicio >= desde && v.cobertura >= COBERTURA_MINIMA);
     this.campos = this.campos.filter((c) => c.t >= desde);
     if (ultimaIR && !this.campos.some((c) => c.t === ultimaIR.t)) this.campos.push(ultimaIR);
-    const masVieja = hayVivo ? fin - 30 * MIN : fin;
+    // Con ahorro de datos el vivo tiene solo los últimos minutos: el resto también hay que bajarlo
+    this.vivas = this.vivo().filter((q) => q.fin <= fin + MIN && q.fin > fin - 30 * MIN && q.cobertura > 0);
+    let masVieja = fin;
+    for (const q of this.vivas) if (Math.abs(q.fin - masVieja) < 2 * MIN) masVieja = q.inicio; else break;
+    this.vivas = this.vivas.filter((q) => q.inicio >= masVieja);
     // Las imágenes de NOAA empiezan en minutos terminados en 1 o 6
     const inicios: number[] = [];
     for (let t = Math.floor((masVieja - MIN) / LARGO_VENTANA) * LARGO_VENTANA + MIN; t >= desde; t -= LARGO_VENTANA) {
@@ -67,8 +73,7 @@ export class Historia {
 
   /** Lo bajado para la animación más lo que ya está en vivo, sin superponer */
   private todas(): Ventana[] {
-    const v = this.vivo().filter((q) => q.fin <= this.fin + MIN && q.cobertura > 0);
-    const masVieja = Math.min(Infinity, ...v.map((q) => q.inicio));
+    const v = this.vivas, masVieja = Math.min(Infinity, ...v.map((q) => q.inicio));
     return [...v, ...this.ventanas.filter((q) => q.fin <= masVieja + 2 * MIN)].sort((a, b) => b.fin - a.fin);
   }
 

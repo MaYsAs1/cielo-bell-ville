@@ -64,16 +64,17 @@ export const HORIZONTE_MIN = 60;
 export const SEGUIR_HASTA_KM = 130;
 /**
  * Márgenes que se suman a la hora estimada, en minutos. Son asimétricos porque la actividad suele llegar
- * antes de lo calculado: la tormenta, además de moverse, se expande. Se calibraron con la tormenta del
- * 30/12/2026 (herramientas/retroprueba.ts); es una sola noche, así que valen como orientación.
+ * antes de lo calculado: la tormenta, además de moverse, se expande. Se calibraron con las cinco noches de
+ * ajuste de herramientas/retroprueba.ts; el acierto que muestra la página sale de otras ocho.
  */
 const MARGEN_ANTES = 20;
-const MARGEN_DESPUES = 8;
+const MARGEN_DESPUES = 13;
 /** Con un margen más ancho que esto la hora no sirve y no se da. */
 const ANCHO_MAX_MIN = 60;
-const UNION_KM = 9;
+/** Una celda del sensor mide acá unos 8,6 km de este a oeste y 10,7 de norte a sur: con 15 se tocan también las que están en diagonal */
+const UNION_KM = 15;
 
-export function agrupar(celdas: Celda[], unionKm = UNION_KM, minimo = 3): Nucleo[] {
+export function agrupar(celdas: Celda[], unionKm = UNION_KM, minimo = 1): Nucleo[] {
   const caja = new Map<string, number[]>();
   const clave = (e: number, n: number) => `${Math.floor(e / unionKm)},${Math.floor(n / unionKm)}`;
   celdas.forEach((c, i) => {
@@ -301,7 +302,7 @@ export function seguir(cuadros: Cuadro[]): NucleoSeguido[] {
   const historia = cs.map((c) => ({ t: c.t, nucleos: agrupar(c.celdas) }));
   const campos = cs.map((c) => rejilla(c.celdas));
   const zona = cs[0]!.celdas.filter((c) => Math.hypot(c.e, c.n) < ZONA_KM);
-  const regional = zona.length >= 12 ? porCorrelacion(cs, campos, resumir(zona)) : null;
+  const regional = zona.length >= 3 ? porCorrelacion(cs, campos, resumir(zona)) : null;
   return historia[0]!.nucleos.map((nuc) => {
     const base = { ...nuc, movimiento: null, confiable: false };
     // Lejos no hace falta: no llegaría dentro del horizonte
@@ -324,3 +325,6 @@ export function seguir(cuadros: Cuadro[]): NucleoSeguido[] {
     return { ...base, movimiento, confiable, llegada: estimarLlegada(nuc, movimiento, confiable, actual.t) };
   });
 }
+
+/** Algún núcleo viene hacia acá, con hora de llegada o sin ella */
+export const seViene = (n: NucleoSeguido[]) => n.some((q) => q.llegada.tipo === 'llega' || q.llegada.tipo === 'viene');

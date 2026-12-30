@@ -3,6 +3,7 @@ import { html, nothing, svg, type TemplateResult } from 'lit-html';
 import type { App } from '../app/app';
 import { nombreTiempo, type Pronostico, type Serie } from '../fuentes/openmeteo';
 import { alturaSol } from '../nucleo/astro';
+import type { EstadoAhora } from '../nucleo/estado';
 import { BELL_VILLE } from '../nucleo/geo';
 import { HORA, MIN, claveDia, diaCorto, diaSemana, fechaCorta, horaLocal, lasHoras, partesLocales } from '../nucleo/tiempo';
 import { alSenalar, falta, mayuscula, num, procedencia } from './piezas';
@@ -71,7 +72,7 @@ function grafico(app: App, p: Pronostico, ix: number[], ancho: number): Template
     const d = ({ ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 6, PageDown: -6 } as Record<string, number>)[e.key];
     if (e.key === 'Home') app.horaElegida = 0;
     else if (e.key === 'End') app.horaElegida = n - 1;
-    else if (d) app.horaElegida = Math.min(n - 1, Math.max(0, sel + d));
+    else if (d) app.horaElegida = Math.min(n - 1, Math.max(0, Math.min(app.horaElegida, n - 1) + d));
     else return;
     e.preventDefault();
     app.cambio();
@@ -86,7 +87,7 @@ function grafico(app: App, p: Pronostico, ix: number[], ancho: number): Template
       aria-valuetext=${`${diaSemana(tiempo(sel))} ${horaLocal(tiempo(sel))}: ${ps.map((q) => `${q.nombre} ${leer(q, sel)}`).join(', ')}`}
       @pointerdown=${elegir} @pointermove=${elegir} @pointerup=${elegir} @keydown=${tecla}>
     ${noches.map(([a, b]) => svg`<rect x=${Math.max(x0, x(a) - (a ? 0 : 0))} y="0" width=${Math.min(W - der, x(b)) - x(a)} height=${base} fill="var(--noche)" />`)}
-    ${ix.map((_, k) => (k > 0 && partesLocales(tiempo(k)).hora === 0 ? svg`<line x1=${x(k)} x2=${x(k)} y1="0" y2=${base + 6} stroke="var(--tinta2)" stroke-dasharray="1 3" />` : nothing))}
+    ${ix.map((_, k) => (k > 0 && partesLocales(tiempo(k)).hora === 0 ? svg`<line x1=${x(k)} x2=${x(k)} y1="0" y2=${base - SEP + 5} stroke="var(--tinta2)" stroke-dasharray="1 3" />` : nothing))}
     ${ps.map((q, i) => {
       const y1 = i * (ALTO + CABEZA + SEP) + CABEZA, y0 = y1 + ALTO;
       const vals = ix.map((j) => q.serie[j] ?? null);
@@ -150,7 +151,7 @@ export function proximasHoras(app: App, ahora: number, ancho: number): TemplateR
     </table></div></details>`;
 }
 
-export function sieteDias(app: App, ahora: number): TemplateResult {
+export function sieteDias(app: App, e: EstadoAhora, ahora: number): TemplateResult {
   const p = app.pronostico.v;
   if (!p) return html`<div class="cab"><h2>Siete días</h2></div><div class=${app.pronostico.error ? '' : 'reserva'}>${falta('pronóstico diario', app.pronostico)}</div>`;
   const hoy = claveDia(ahora);
@@ -170,6 +171,7 @@ export function sieteDias(app: App, ahora: number): TemplateResult {
         <span class="n">${typeof pr === 'number' ? `${num(pr)}\u00a0%` : 's/d'}<small>${typeof mm === 'number' ? (mm >= 0.1 ? `${num(mm, mm < 10 ? 1 : 0)}\u00a0mm` : '0\u00a0mm') : 's/d'}</small></span>
         <span class="n">${typeof r === 'number' ? num(r) : 's/d'}</span></li>`;
     })}</ul>
+    ${e.km30 !== null && e.km30 < 60 ? html`<p class="nota"><b>Ahora hay rayos medidos cerca.</b> Lo de hoy es un cálculo y puede no mostrar esta tormenta, o quedarse corto con la lluvia: vale más lo que se ve arriba.</p>` : nothing}
     <p class="nota">Después del cuarto día tomalo como tendencia.</p>
     ${procedencia({ tipo: 'mod', por: 'por Open-Meteo', hora: p.pedido, ahora, lectura: app.pronostico, horaTexto: `pedido a ${lasHoras(p.pedido, ahora)}` })}`;
 }

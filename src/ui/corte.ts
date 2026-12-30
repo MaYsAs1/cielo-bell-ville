@@ -7,7 +7,7 @@ import type { App } from '../app/app';
 import { topesOesteEste, enPerfil, type Corte } from '../nucleo/corte';
 import { ELEVACION_M } from '../nucleo/geo';
 import type { Tropopausa } from '../nucleo/perfil';
-import { edadTexto, esViejo, horaConDia, las } from '../nucleo/tiempo';
+import { edadTexto, esViejo, las, lasHoras } from '../nucleo/tiempo';
 import { css, lim, suave, type Colores } from './color';
 import { con, falta, num, procedencia, valor, type Trozo } from './piezas';
 
@@ -78,7 +78,7 @@ export function explicacion(app: App, c: Corte | null, ahora: number): TemplateR
     ${c?.tropo ? html`<p class="nota">La tropopausa es el techo del tiempo: ahí el aire deja de enfriarse con la altura, y las tormentas se aplastan y se abren en yunque.</p>` : nothing}
     ${c?.perfil.length && !c.tropo ? html`<p class="nota">El modelo no muestra una tropopausa clara: puede estar arriba de los ${con(16, 'km')}.</p>` : nothing}
     <p class="nota">La base se estima con la temperatura y la humedad en el suelo; con lluvia puede dar más baja que la real. El Everest es un perfil esquemático, y el avión está ampliado: a esta escala sería el puntito que tiene al lado.</p>
-    ${p && i >= 0 ? procedencia({ tipo: 'mod', por: '(perfil de altura) por GFS vía Open-Meteo', hora: p.pedido, ahora, lectura: app.perfil, horaTexto: `para las ${horaConDia(p.horas[i]!, ahora)}` })
+    ${p && i >= 0 ? procedencia({ tipo: 'mod', por: '(perfil de altura) por GFS vía Open-Meteo', hora: p.pedido, ahora, lectura: app.perfil, horaTexto: `para ${lasHoras(p.horas[i]!, ahora)}` })
       : p ? html`<p class="falta">El perfil guardado ya no sirve para esta hora.</p>` : falta('perfil de altura', app.perfil)}
     ${ir ? procedencia({ tipo: 'med', por: '(infrarrojo) por GOES-19 vía NASA GIBS', hora: ir.t, ahora, lectura: app.ir }) : falta('imagen infrarroja', app.ir)}</div>`;
 }

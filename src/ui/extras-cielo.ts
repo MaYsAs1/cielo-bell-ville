@@ -6,7 +6,7 @@ import type { Pronostico } from '../fuentes/openmeteo';
 import { alturaSol, luna } from '../nucleo/astro';
 import { AQI, UV_CUIDADO, contornoLuna, franjaUV, nombreAQI, nombreUV, type FranjaUV } from '../nucleo/escalas';
 import { BELL_VILLE } from '../nucleo/geo';
-import { DIA, HORA, MIN, claveDia, diaSemana, fechaCorta, horaLocal } from '../nucleo/tiempo';
+import { DIA, HORA, MIN, claveDia, diaSemana, fechaCorta, horaLocal, las } from '../nucleo/tiempo';
 import { inicioDia, marco, momento, pedidoA, recorrer } from './extras';
 import { con, falta, mayuscula, minuscula, num, procedencia } from './piezas';
 
@@ -32,7 +32,7 @@ export function aire(ex: Extras, ahora: number): TemplateResult {
       ${AQI.map((_, i) => { const a = i ? AQI[i - 1]!.hasta : 0; return a < TOPE_AQI ? html`<span style=${`left:${q(a)}%`}>${a}</span>` : html`<span class="fin" style="left:100%">${a}</span>`; })}</div>`}
     <dl class="gases">${partes.map(([n, que, x]) => html`<div><dt>${n}<small>${que}</small></dt><dd>${con(x, 'µg/m³', x !== null && x < 10 ? 1 : 0)}</dd></div>`)}</dl>
     <p class="nota">El índice promedia varias horas, así que se mueve más lento que los valores del momento. Con celdas de 45\u00a0km no ve una quema cercana ni el humo de tu cuadra.</p>
-    ${pedidoA('mod', `${CAMS}: valores de las ${horaLocal(d.t)}`, f, ahora)}
+    ${pedidoA('mod', `${CAMS}: valores de ${las(d.t)}`, f, ahora)}
     <details><summary>Ver las categorías del índice</summary><div class="corre"><table><thead><tr><th>Categoría</th><th>Índice</th></tr></thead>
       <tbody>${AQI.map((c, i) => html`<tr><td>${v !== null && nombreAQI(v) === c.nombre ? html`<b>${c.nombre}</b>` : c.nombre}</td><td>${i ? AQI[i - 1]!.hasta + 1 : 0}${c.hasta === Infinity ? ' o más' : ` a ${c.hasta}`}</td></tr>`)}</tbody></table></div>
       <p class="nota">Nombres y valores de <a href="https://espanol.airnow.gov/aqi/aqi-basics/" target="_blank" rel="noopener">AirNow, de la agencia ambiental de Estados Unidos (EPA)</a>.</p></details>`);
@@ -103,7 +103,7 @@ function leerSol(alt: number, u: number | null): string {
 export function fraseUV(hoy: FranjaUV | null, manana: FranjaUV | null, ahora: number): string {
   if (!hoy) return 'No hay índice UV para hoy.';
   const tramo = (f: FranjaUV) => `de ${horaLocal(f.desde!)} a ${horaLocal(f.hasta!)}`;
-  const pico = (f: FranjaUV) => `con un máximo de ${num(f.max)} (${nombreUV(f.max)}) cerca de las ${horaLocal(f.cuandoMax)}`;
+  const pico = (f: FranjaUV) => `con un máximo de ${num(f.max)} (${nombreUV(f.max)}) cerca de ${las(f.cuandoMax)}`;
   if (hoy.desde === null) return `Hoy el índice UV no llega a ${UV_CUIDADO}: el máximo es ${num(hoy.max)}.`;
   if (ahora < hoy.hasta!) return `Hoy cuidate del sol ${tramo(hoy)}: el índice UV llega a ${UV_CUIDADO} o más, ${pico(hoy)}.`;
   return `Por hoy ya pasó la franja de cuidado.${manana?.desde != null ? ` Mañana, ${tramo(manana)}, ${pico(manana)}.` : ''}`;
@@ -125,7 +125,7 @@ export function sol(ex: Extras, pronostico: Lectura<Pronostico>, ahora: number, 
   const pron = (x: number) => `${diaSemana(x)} ${fechaCorta(x)}`;
   const orden = [['llena', l.proximaLlena], ['nueva', l.proximaNueva]].sort((a, b) => (a[1] as number) - (b[1] as number)) as [string, number][];
   return marco(ahora, html`<div class="cab"><h2>Sol, UV y luna</h2>
-      <p class="bajada">${sale !== null && pone !== null ? `El sol sale a las ${horaLocal(sale)} y se pone a las ${horaLocal(pone)}: ${duracion(pone - sale)} de luz.` : `Falta la hora de salida y puesta del sol, que viene con el pronóstico. ${pronostico.error ?? ''}`}</p></div>
+      <p class="bajada">${sale !== null && pone !== null ? `El sol sale a ${las(sale)} y se pone a ${las(pone)}: ${duracion(pone - sale)} de luz.` : `Falta la hora de salida y puesta del sol, que viene con el pronóstico. ${pronostico.error ?? ''}`}</p></div>
     ${d ? html`<p class="cuidado ${fr?.desde != null && ahora < fr.hasta! ? 'on' : ''}">${fraseUV(fr, frM, ahora)}</p>` : falta('índice UV', f)}
     <p class="elegida">${ex.momentoSol === null ? 'Ahora, ' : ''}${horaLocal(t)} <span>${leerSol(alturaSol(t, BELL_VILLE), d ? uvEn(d.horas, d.uv, t) : null)}</span></p>
     <div class="recorrido" @pointerleave=${(e: PointerEvent) => { if (e.pointerType === 'mouse' && ex.momentoSol !== null) alAhora(); }}>${ancho ? graficoSol(ex, ini, sale, pone, fr, ahora, ancho) : nothing}
@@ -137,7 +137,7 @@ export function sol(ex: Extras, pronostico: Lectura<Pronostico>, ahora: number, 
         <circle r="32" fill="var(--luna-sombra)" /><path d=${contornoLuna(l.iluminada, l.creciente, 32)} fill="var(--luna-luz)" /><circle r="32" fill="none" stroke="var(--tinta2)" stroke-width="1" /></svg>
       <div><h3>${l.nombre}, ${num(l.iluminada * 100)} % iluminada</h3>
         <p>${mayuscula(orden.map(([n, x]) => `${n}, el ${pron(x)}`).join('; '))}.</p></div></div>
-    ${procedencia({ tipo: 'est', por: 'por esta página: luna y altura del sol', hora: ahora, ahora, horaTexto: `para las ${horaLocal(ahora)}` })}
+    ${procedencia({ tipo: 'est', por: 'por esta página: luna y altura del sol', hora: ahora, ahora, horaTexto: `para ${las(ahora)}` })}
     ${d ? html`<details><summary>Ver el índice UV por hora</summary><div class="corre"><table><thead><tr><th>Hora</th><th>Hoy</th><th>Mañana</th></tr></thead>
       <tbody>${Array.from({ length: 24 }, (_, h) => { const v = [0, DIA].map((e) => { const k = d.horas.indexOf(ini + e + h * HORA); return k < 0 ? null : (d.uv[k] ?? null); }); return h < 6 || h > 20 ? nothing : html`<tr><td>${horaLocal(ini + h * HORA)}</td>${v.map((u) => html`<td>${u === null ? 's/d' : `${num(u, 1)} ${nombreUV(u)}`}</td>`)}</tr>`; })}</tbody></table></div></details>` : nothing}`);
 }

@@ -7,21 +7,90 @@ export const DIA = 24 * HORA;
 /** A partir de esta antigüedad todo dato se marca como viejo. */
 export const LIMITE_VIEJO = 30 * MIN;
 
+/** Menos que esto entre dos relojes no se corrige */
+const TOLERANCIA = 2 * MIN;
+/** La hora del teléfono contra un cronómetro que nadie puede cambiar */
+const brecha = () => Date.now() - performance.now();
+
 /**
- * Reloj de la página. Si el del teléfono atrasa, un dato viejo parecería recién llegado; lo delata el satélite,
- * que no puede haber visto el futuro. Un reloj adelantado hace ver los datos más viejos: ese error es para el lado seguro.
+ * Reloj de la página. Si el del teléfono atrasa, un dato viejo parecería recién llegado. Se corrige con dos testigos:
+ * el servidor de la página, que manda la hora, y el satélite, que no puede haber visto el futuro.
  */
-let desfase = 0;
-export const reloj = {
-  ahora: () => Date.now() + desfase,
-  /** Cuánto atrasa el teléfono, ms; 0 si no se nota */
-  get desfase() { return desfase; },
-  /** @param dato hora del dato más nuevo que la fuente acaba de publicar */
-  ajustar(dato: number): void {
-    const d = dato - Date.now();
-    desfase = d > 2 * MIN ? d + 15_000 : 0;
-  },
-};
+export class Reloj {
+  /** Lo que hay que sumarle al teléfono, ms: positivo si atrasa, negativo si adelanta, 0 si anda bien */
+  desfase = 0;
+  /** true si lo confirmó el servidor y desde entonces la hora del teléfono no saltó */
+  confirmado = false;
+  /** true si la hora saltó para adelante y todavía no se sabe por qué: el teléfono durmió, o la corrigieron */
+  salto = false;
+  private base = brecha();
+  private dormido = 0;
+  /** Diferencia medida con el servidor, sin redondear, y la que había antes del salto */
+  private medida = 0;
+  private previa: number | null = null;
+  /** El dato más nuevo que se vio */
+  private visto = 0;
+
+  private mirar(): void {
+    const d = brecha() - this.base;
+    if (Math.abs(d) < 1000) return;
+    this.base += d;
+    if (d < 0) {
+      // Para atrás solo va si alguien lo corrió: la hora verdadera siguió igual
+      this.desfase -= d;
+      this.medida -= d;
+      if (this.previa !== null) this.previa -= d;
+      return;
+    }
+    if (this.confirmado) this.previa = this.medida;
+    this.dormido += d;
+    this.confirmado = false;
+    this.salto = true;
+  }
+
+  ahora(): number {
+    this.mirar();
+    return Date.now() + this.desfase;
+  }
+
+  /** Cronómetro, ms: sigue contando con el teléfono dormido y no salta si le corrigen la hora. */
+  continuo(): number {
+    this.mirar();
+    return performance.now() + this.dormido;
+  }
+
+  /** @param hora la que acaba de mandar el servidor de la página */
+  fijar(hora: number): void {
+    this.mirar();
+    // El satélite ya vio más que eso: el que anda mal es el servidor
+    if (hora < this.visto - TOLERANCIA) return;
+    const d = hora - Date.now();
+    // Lo que cambió el atraso en el salto fue una corrección, no tiempo dormido
+    if (this.previa !== null && Math.abs(this.previa - d) > 3000) this.dormido -= this.previa - d;
+    this.previa = null;
+    this.medida = d;
+    this.desfase = Math.abs(d) > TOLERANCIA ? d : 0;
+    this.confirmado = true;
+    this.salto = false;
+  }
+
+  /**
+   * @param dato hora del dato más nuevo que la fuente acaba de publicar
+   * @param directo true si esa fuente publica en segundos. Una que llega tarde no sirve para decir que el teléfono anda bien
+   */
+  ajustar(dato: number, directo = false): void {
+    this.visto = Math.max(this.visto, dato);
+    const falta = dato - Date.now(), justo = falta > TOLERANCIA ? falta + 15_000 : 0;
+    if (dato > this.ahora() + TOLERANCIA) {
+      this.desfase = justo;
+      this.confirmado = false;
+    } else if (directo && this.salto && justo < this.desfase) {
+      this.desfase = justo;
+      this.salto = false;
+    }
+  }
+}
+export const reloj = new Reloj();
 
 const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('es-AR', { timeZone: ZONA, hour12: false, hourCycle: 'h23', ...o });
 const F_HORA = fmt({ hour: '2-digit', minute: '2-digit' });

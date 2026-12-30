@@ -43,12 +43,19 @@ export function procedencia(o: Procedencia): TemplateResult {
 }
 
 let toque: { id: number; x: number; y: number } | null = null;
+/** Dedos en la pantalla: con dos se está ampliando la página, no eligiendo un punto */
+const dedos = new Set<number>();
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') dedos.add(e.pointerId); if (dedos.size > 1) toque = null; }, true);
+  for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, (e) => dedos.delete((e as PointerEvent).pointerId));
+}
 /**
  * Elegir un punto de un gráfico. Con el mouse, al pasar por encima; con el dedo, al levantarlo sin haber desplazado
  * la página, o arrastrando de costado. Va en pointerdown, pointermove y pointerup.
  */
 export const alSenalar = (elegir: (e: PointerEvent) => void) => (e: PointerEvent) => {
   if (e.pointerType === 'mouse') return e.type === 'pointerup' ? undefined : elegir(e);
+  if (dedos.size > 1) return;
   if (e.type === 'pointerdown') { toque = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; }
   if (toque?.id !== e.pointerId) return;
   const dx = Math.abs(e.clientX - toque.x), dy = Math.abs(e.clientY - toque.y);
@@ -56,7 +63,8 @@ export const alSenalar = (elegir: (e: PointerEvent) => void) => (e: PointerEvent
   if (e.type === 'pointerup') toque = null;
 };
 
-export const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+/** Para seguir una frase. Las siglas (NOAA, SMN) quedan como están */
+export const minuscula = (s: string) => (/^\p{Lu}{2}/u.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 export const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Cuando no hay nada para mostrar: dice qué falta y por qué. */

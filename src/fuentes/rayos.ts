@@ -93,7 +93,7 @@ export class RayosCrudos {
   /** Los archivos ya leídos se guardan: recargar la página no vuelve a bajar los 30 minutos (unos 6 MB). */
   private async recuperarLeidos(): Promise<void> {
     const g = await recuperar<Leido[]>(CLAVE_LEIDOS);
-    const limite = Date.now() - 40 * MIN;
+    const limite = reloj.ahora() - 40 * MIN;
     if (!Array.isArray(g?.v)) return;
     for (const a of g.v) if (a.fin > limite && a.cuentas instanceof Map) this.leidos.set(a.clave, a);
   }
@@ -109,7 +109,7 @@ export class RayosCrudos {
     const despues = `GLM-L2-LCFA/${s.slice(0, 4)}/${s.slice(4, 7)}/${s.slice(7, 9)}/OR_GLM-L2-LCFA_G19_s${s}`;
     const r = await pedir(`${BUCKET}?list-type=2&prefix=GLM-L2-LCFA/&start-after=${despues}`, { cache: 'no-store', limiteMs: 12_000 });
     const xml = await r.text();
-    if (/<IsTruncated>true/.test(xml)) throw new ErrorFuente('La hora del teléfono está muy atrasada. Corregila para ver los rayos de ahora.');
+    if (/<IsTruncated>true/.test(xml)) throw new ErrorFuente('El teléfono tiene la hora muy atrasada. Corregila para ver los rayos de ahora.');
     return interpretarListado(xml).sort((a, b) => b.inicio - a.inicio);
   }
 
@@ -148,11 +148,14 @@ export class RayosCrudos {
    * Con `minutos` = 5 baja solo eso, pero igual muestra lo que ya tenía leído de los 30 min.
    */
   async actualizar(minutos: number, avance: (d: DatosRayos) => void): Promise<void> {
-    const [lista] = await Promise.all([this.listar(Date.now() - (minutos + 4) * MIN), (this.previos ??= this.recuperarLeidos())]);
+    const atras = (minutos + 4) * MIN;
+    let [lista] = await Promise.all([this.listar(reloj.ahora() - atras), (this.previos ??= this.recuperarLeidos())]);
+    // Nada publicado puede ser por haber corregido de más la hora del teléfono
+    if (!lista.length && reloj.desfase > 0) lista = await this.listar(Date.now() - atras);
     const ultimo = lista[0];
-    if (!ultimo) throw new ErrorFuente('NOAA no publicó datos crudos de rayos en la última media hora.');
+    if (!ultimo) throw new ErrorFuente(`NOAA no publicó datos crudos de rayos en los últimos ${minutos + 4} minutos, o el teléfono tiene la hora adelantada.`);
     const fin = ultimo.fin, tope = performance.now() + TOPE_PASADA;
-    reloj.ajustar(fin);
+    reloj.ajustar(fin, true);
     const cuantas = Math.max(1, Math.round((minutos * MIN) / LARGO_VENTANA));
     const utiles = lista.filter((a) => (a.inicio + a.fin) / 2 > fin - cuantas * LARGO_VENTANA);
     const armar = (n: number): DatosRayos => ({ origen: 'crudo', fin, ventanas: this.armar(fin, n), radioKm: RADIO_DETECCION_KM });

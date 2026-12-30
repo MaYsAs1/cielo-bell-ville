@@ -4,7 +4,7 @@ import type { EstadoAhora } from '../nucleo/estado';
 import { siglaRumbo, nombreRumbo } from '../nucleo/geo';
 import { MIN, diaSemana, fechaCorta, horaLocal, reloj } from '../nucleo/tiempo';
 import { nombreTiempo } from '../fuentes/openmeteo';
-import { con, falta, juntar, num, procedencia, valor } from './piezas';
+import { con, falta, juntar, minuscula, num, procedencia, valor } from './piezas';
 
 /** Rosa chica: hacia dónde está el rayo más cercano. El norte, arriba. */
 const rosa = (grados: number) => html`<svg class="rosa" viewBox="-30 -30 60 60" role="img" aria-label=${`Hacia el ${nombreRumbo(grados)}`}>
@@ -25,7 +25,7 @@ export function encabezado(app: App, e: EstadoAhora, ahora: number): TemplateRes
   const c = e.cercano;
   const conRosa = c && c.km >= 5;
   const buscando = !d && !app.rayos.error;
-  return html`<header class="estado" id="estado">
+  return html`<header class="estado" id="estado" tabindex="-1">
     <p class="tope"><strong>Cielo Bell Ville</strong><span>${diaSemana(ahora)} ${fechaCorta(ahora)}, ${horaLocal(ahora)}</span></p>
     <p class="oculto" role="status">${buscando ? '' : anuncio(e)}</p>
     <div class="frase">
@@ -35,13 +35,13 @@ export function encabezado(app: App, e: EstadoAhora, ahora: number): TemplateRes
     <div class="fila"><p class="riesgo"><span class="sello ${e.nivel}">${e.nombreNivel}</span>${juntar(e.consejo)}</p></div>
     ${e.detalle.map((t) => html`<p class="det">${juntar(t)}</p>`)}
     ${!d ? html`<button type="button" class="chico" ?disabled=${app.rayos.pidiendo} @click=${() => void app.rayos.pedir()}>${app.rayos.pidiendo ? 'Probando…' : 'Probar de nuevo'}</button>` : nothing}`}
-    ${reloj.desfase > 0 ? html`<p class="det">El reloj del teléfono atrasa unos ${Math.round(reloj.desfase / MIN)} minutos. Acá se usa la hora del satélite.</p>` : nothing}
+    ${Math.abs(reloj.desfase) >= 1.5 * MIN ? html`<p class="det">El reloj del teléfono ${reloj.desfase > 0 ? 'atrasa' : 'adelanta'} unos ${con(Math.round(Math.abs(reloj.desfase) / MIN), 'minutos')}. Acá se usa la hora corregida.</p>` : nothing}
     ${d ? procedencia({
       tipo: 'med', hora: d.fin, ahora, lectura: app.rayos,
       ...(e.desde !== null ? { horaTexto: `de ${horaLocal(e.desde)} a ${horaLocal(d.fin)}` } : {}),
       por: d.origen === 'crudo' ? 'por el satélite GOES-19' : 'por el satélite GOES-19, en imagen',
     }) : nothing}
-    ${d?.respaldo ? html`<p class="pro falla">El dato directo falló, así que esto sale de la imagen de NOAA, que llega con más atraso.</p>` : nothing}
+    ${d?.respaldo ? html`<p class="pro falla">Falló el dato directo: ${minuscula(d.respaldo)} Esto sale de la imagen de NOAA, que llega con más atraso.</p>` : nothing}
   </header>`;
 }
 

@@ -2,11 +2,12 @@ import { pedirIR, type CampoIR } from '../fuentes/infrarrojo';
 import { indiceHora, pedirPerfil, pedirPronostico, type PerfilGFS, type Pronostico } from '../fuentes/openmeteo';
 import { RayosCrudos, rayosPorImagen, type DatosRayos } from '../fuentes/rayos';
 import { pedirMetar, type InformeMetar } from '../fuentes/metar';
+import { verificarHora } from '../fuentes/hora';
 import { mensajeDe } from '../fuentes/red';
 import { armarCorte, type Corte } from '../nucleo/corte';
 import { COBERTURA_MINIMA, evaluar, type EstadoAhora } from '../nucleo/estado';
 import { LIMITE_VIEJO, MIN, reloj } from '../nucleo/tiempo';
-import { seguir, type NucleoSeguido } from '../nucleo/nucleos';
+import { seViene, seguir, type NucleoSeguido } from '../nucleo/nucleos';
 import { Extras } from './extras';
 import { Fuente } from './fuente';
 import { Historia } from './historia';
@@ -54,6 +55,7 @@ export class App {
       siempre: () => app.vigilando(), avanza: true,
       pedir: async (avance) => {
         const minutos = this.ahorro ? 5 : 30;
+        await verificarHora();
         try {
           await this.crudos.actualizar(minutos, avance);
         } catch (e) {
@@ -95,7 +97,7 @@ export class App {
   }
 
   estado(ahora: number): EstadoAhora {
-    return evaluar(this.rayos.v, ahora, this.rayos.error ?? undefined);
+    return evaluar(this.rayos.v, ahora, this.rayos.error ?? undefined, seViene(this.nucleos(ahora)));
   }
 
   /** El perfil corresponde a la hora de la imagen infrarroja, o a la actual si no hay imagen. -1 si no hay uno que sirva. */
@@ -139,6 +141,7 @@ export class App {
   }
 
   latido(): void {
+    void verificarHora();
     for (const f of this.fuentes) f.latido();
     this.extras.latido();
   }

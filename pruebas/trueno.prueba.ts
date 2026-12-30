@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Trueno, comparar, distancia, margen, transcurrido, type Medicion } from '../src/app/trueno';
+import { Reloj, reloj } from '../src/nucleo/tiempo';
 import { medirTrueno } from '../src/nucleo/trueno';
 
 const MIN = 60_000;
@@ -10,6 +11,7 @@ const almacen = () => {
 
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.UTC(2026, 11, 30, 5, 0), toFake: ['setInterval', 'clearInterval', 'Date', 'performance'] });
+  Object.assign(reloj, new Reloj());
   vi.stubGlobal('localStorage', almacen());
   vi.stubGlobal('sessionStorage', almacen());
 });
@@ -102,6 +104,43 @@ describe('cuenta de 30 minutos', () => {
     expect(t.anuncio).toMatch(/Pasaron 30 minutos desde el último trueno que marcaste/);
   });
 
+  /** Le corrigen la hora al teléfono, sin que pase el tiempo */
+  const corregir = (min: number) => vi.setSystemTime(Date.now() + min * MIN);
+  it('si le corrigen la hora al teléfono, la cuenta no se acorta ni se alarga', () => {
+    for (const min of [10, -10]) {
+      const real = Date.now() + min * MIN;
+      reloj.fijar(real); // el teléfono está mal por `min`
+      const t = crear();
+      t.oi(performance.now());
+      vi.advanceTimersByTime(5 * MIN);
+      corregir(min);
+      reloj.fijar(real + 5 * MIN);
+      expect(t.restante()! / MIN).toBeCloseTo(25, 1);
+      // y tampoco si justo después se recarga
+      expect(crear().restante()! / MIN).toBeCloseTo(25, 1);
+      t.borrarCuenta();
+      Object.assign(reloj, new Reloj());
+    }
+  });
+  it('con el teléfono dormido el tiempo pasa igual', () => {
+    reloj.fijar(Date.now());
+    const t = crear();
+    t.oi(performance.now());
+    corregir(20); // el cronómetro se frenó 20 min
+    expect(t.restante()).toBe(10 * MIN);
+    reloj.fijar(Date.now());
+    expect(t.restante()).toBe(10 * MIN);
+  });
+  it('sin servidor, una marca que quedó en el futuro cuenta desde que se abrió la página', () => {
+    crear().oi(performance.now());
+    corregir(-60);
+    Object.assign(reloj, new Reloj());
+    const t = crear();
+    expect(t.restante()).toBe(30 * MIN);
+    vi.advanceTimersByTime(12 * MIN);
+    expect(t.restante()).toBe(18 * MIN);
+  });
+
   it('al cumplirse lo dice una vez y nunca habla de seguridad', () => {
     const t = crear();
     t.oi(performance.now());
@@ -115,8 +154,10 @@ describe('cuenta de 30 minutos', () => {
     crear().oi(performance.now());
     vi.setSystemTime(Date.now() + 5 * 60 * MIN);
     expect(crear().restante()).toBeNull();
-    localStorage.setItem('ultimo-trueno', '{"x');
-    expect(crear().restante()).toBeNull();
+    for (const v of ['{"x', '5', '"x"', '{}']) {
+      localStorage.setItem('ultimo-trueno', v);
+      expect(crear().restante()).toBeNull();
+    }
   });
 
   it('borrar', () => {

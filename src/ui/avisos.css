@@ -1,6 +1,8 @@
 .cartel { position: sticky; top: 0; z-index: 10 }
-.cartel > div { display: flex; align-items: stretch; padding-top: env(safe-area-inset-top); background: var(--riesgo); color: var(--riesgo-t) }
-.cartel p { flex: 1; padding: 10px 12px 10px 14px; font-size: 0.9375rem; line-height: 1.32; font-weight: 520 }
+.cartel > div { display: flex; align-items: stretch; max-height: 45vh; max-height: 45dvh; padding-top: env(safe-area-inset-top); background: var(--riesgo); color: var(--riesgo-t) }
+.cartel .txt { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain }
+.cartel p { padding: 10px 12px 10px 14px; font-size: 0.9375rem; line-height: 1.32; font-weight: 520 }
+.cartel p + p { padding-top: 0 }
 .cartel b { display: block; font-size: 1.125rem; line-height: 1.2; font-weight: 680 }
 .cartel button { flex: none; min-width: 104px; min-height: 56px; border: 0; border-left: 1.5px solid currentColor; border-radius: 0; background: none; font-weight: 660; cursor: pointer }
 .cartel :focus-visible { outline-color: currentColor; outline-offset: -6px }
@@ -16,4 +18,12 @@
 .av-op input[role=switch]:checked::after { left: 30px; background: var(--hondo) }
 .av-ops { margin-top: 8px }
 @media (min-width: 900px) { .cartel p { padding-left: var(--borde) } }
+/* Letra grande o pantalla muy angosta: el botón abajo, siempre a la vista */
+@media (max-width: 19em) { .cartel > div { flex-direction: column } .cartel button { min-height: 48px; border-left: 0; border-top: 1.5px solid currentColor } }
+/* Con poco alto, mientras se mide un trueno queda solo el título, en un renglón; al cerrar el panel vuelve entero */
+@media (max-height: 46em) {
+  .cartel:has(~ .pie .tr-panel) :is(span, button, p + p) { display: none }
+  .cartel:has(~ .pie .tr-panel) p { padding: 5px 12px 5px 14px }
+  .cartel:has(~ .pie .tr-panel) b { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+}
 @media (forced-colors: active) { .av-op input { appearance: auto; -webkit-appearance: auto } .av-op input::after { content: none !important } .cartel > div { border: 2px solid } }

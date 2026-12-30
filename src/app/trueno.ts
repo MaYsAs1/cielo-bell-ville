@@ -1,6 +1,6 @@
 /** Estado de la calculadora de trueno. La cuenta está en src/nucleo/trueno.ts; lo que se ve, en src/ui/trueno.ts. */
 import { ESPERA_MS, MAX_SEGUNDOS_CREIBLE, medirTrueno, restanteEspera, velocidadSonido, type MedicionTrueno } from '../nucleo/trueno';
-import { HORA, MIN } from '../nucleo/tiempo';
+import { HORA, MIN, reloj } from '../nucleo/tiempo';
 
 export interface Medicion extends MedicionTrueno {
   /** Cuándo se oyó, ms UTC */
@@ -35,16 +35,30 @@ export function transcurrido(a: Instante, b: Instante): number {
   return hora - fijo > 1000 ? hora : fijo;
 }
 
+/**
+ * El último trueno. La cuenta de 30 minutos no puede acortarse porque el teléfono corrija su hora: mientras la página
+ * sigue abierta manda el cronómetro; después de recargar, la hora verdadera si se la conoce, o la del teléfono si no.
+ */
+interface Marca {
+  /** reloj.continuo() al oírlo; null si es de antes de recargar */
+  cuenta: number | null;
+  /** Hora del teléfono */
+  pared: number;
+  /** Hora confirmada por el servidor, o null */
+  real: number | null;
+}
+
 export class Trueno {
   fase: Fase | null = null;
   relampago: Instante | null = null;
   /** De la más nueva a la más vieja */
   mediciones: Medicion[] = [];
-  /** Último trueno oído, ms UTC. Sobrevive a recargar la página. */
-  ultimo: number | null = null;
+  /** Sobrevive a recargar la página */
+  private marca: Marca | null = null;
+  private readonly abierta = reloj.continuo();
   /** Lo que lee el lector de pantalla. El cronómetro no pasa por acá. */
   anuncio = '';
-  private reloj: ReturnType<typeof setInterval> | undefined;
+  private tic: ReturnType<typeof setInterval> | undefined;
   private cumplido = false;
 
   /**
@@ -52,18 +66,33 @@ export class Trueno {
    * @param pintar escribe los números que corren, sin volver a dibujar toda la página
    */
   constructor(private readonly cambio: () => void, readonly temperatura: () => number | null, private readonly pintar: (t: Trueno) => void = () => {}) {
-    const u = leer(() => localStorage, CLAVE_ULTIMO);
-    if (typeof u === 'number' && u <= Date.now() + MIN && Date.now() - u < ESPERA_MS + CARTEL_MS) this.ultimo = u;
+    const u = leer(() => localStorage, CLAVE_ULTIMO) as Partial<Marca> | null;
+    if (typeof u?.pared === 'number') this.marca = { cuenta: null, pared: u.pared, real: u.real ?? null };
     const m = leer(() => sessionStorage, CLAVE_MEDICIONES);
     if (Array.isArray(m)) this.mediciones = m as Medicion[];
     this.cumplido = this.restante() === 0;
     this.andar();
   }
 
+  private pasaron(m: Marca): number {
+    if (m.cuenta !== null) return reloj.continuo() - m.cuenta;
+    if (m.real !== null && reloj.confirmado) return Math.max(0, reloj.ahora() - m.real);
+    const d = Date.now() - m.pared;
+    // Una marca del futuro: al teléfono le cambiaron la hora. Se cuenta desde que se abrió la página
+    return d < 0 ? reloj.continuo() - this.abierta : d;
+  }
   /** Milisegundos que faltan para los 30 min; 0 = ya pasaron; null = no hay cuenta. */
-  restante(ahora = Date.now()): number | null {
-    if (this.ultimo === null || ahora - this.ultimo > ESPERA_MS + CARTEL_MS) return null;
-    return restanteEspera(this.ultimo, ahora);
+  restante(): number | null {
+    const p = this.marca && this.pasaron(this.marca);
+    return p === null || p > ESPERA_MS + CARTEL_MS ? null : restanteEspera(0, p);
+  }
+  /** Hora del último trueno, ms UTC */
+  get ultimo(): number | null {
+    return this.marca && Math.round(reloj.ahora() - this.pasaron(this.marca));
+  }
+  private marcar(m: Marca | null): void {
+    this.marca = m;
+    escribir(() => localStorage, CLAVE_ULTIMO, m && { pared: m.pared, real: m.real });
   }
   segundos(): number {
     return this.relampago ? Math.max(0, transcurrido(this.relampago, { fijo: performance.now(), hora: Date.now() }) / 1000) : 0;
@@ -81,7 +110,7 @@ export class Trueno {
 
   /** Sin relámpago marcado, solo vuelve a empezar la cuenta de 30 minutos. */
   oi(fijo: number): void {
-    const hora = Date.now() - (performance.now() - fijo);
+    const demora = performance.now() - fijo, hora = Date.now() - demora;
     if (this.fase === 'esperando' && this.relampago) {
       const ms = transcurrido(this.relampago, { fijo, hora });
       if (ms < REBOTE_MS) return;
@@ -89,15 +118,14 @@ export class Trueno {
       const m = medirTrueno(0, ms, tC ?? undefined);
       if (!m?.creible) return this.agotar();
       this.fase = 'medido';
-      this.mediciones = [{ ...m, hora, tC }, ...this.mediciones].slice(0, MAXIMO);
+      this.mediciones = [{ ...m, hora: reloj.ahora() - demora, tC }, ...this.mediciones].slice(0, MAXIMO);
       escribir(() => sessionStorage, CLAVE_MEDICIONES, this.mediciones);
     } else {
       this.fase = null;
     }
     this.relampago = null;
-    this.ultimo = Math.round(hora);
+    this.marcar({ cuenta: reloj.continuo() - demora, pared: Math.round(hora), real: reloj.confirmado ? Math.round(reloj.ahora() - demora) : null });
     this.cumplido = false;
-    escribir(() => localStorage, CLAVE_ULTIMO, this.ultimo);
     // Con medición, el foco va al resultado y el lector lee eso
     this.avisar(this.fase ? '' : 'Trueno anotado. Empezó la cuenta de 30 minutos.');
   }
@@ -121,8 +149,7 @@ export class Trueno {
 
   borrarCuenta(): void {
     this.porBorrar = false;
-    this.ultimo = null;
-    escribir(() => localStorage, CLAVE_ULTIMO, null);
+    this.marcar(null);
     this.avisar('Cuenta de 30 minutos borrada.');
   }
 
@@ -140,13 +167,15 @@ export class Trueno {
 
   /** Un reloj rápido mientras se mide, uno por segundo durante la cuenta, ninguno el resto del tiempo. */
   private andar(): void {
-    clearInterval(this.reloj);
+    clearInterval(this.tic);
     const cada = this.midiendo ? 100 : this.restante() ? 1000 : 0;
-    this.reloj = cada ? setInterval(() => this.latido(), cada) : undefined;
+    this.tic = cada ? setInterval(() => this.latido(), cada) : undefined;
   }
 
   latido(): void {
     if (this.midiendo && this.segundos() > MAX_SEGUNDOS_CREIBLE) return this.agotar();
+    // Marcado antes de saber la hora verdadera: se anota ahora, por si recargan
+    if (this.marca && this.marca.cuenta !== null && this.marca.real === null && reloj.confirmado) this.marcar({ ...this.marca, real: this.ultimo });
     if (!this.cumplido && this.restante() === 0) {
       this.cumplido = true;
       return this.avisar('Pasaron 30 minutos desde el último trueno que marcaste. Mirá también los rayos de arriba.');

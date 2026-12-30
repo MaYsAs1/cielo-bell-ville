@@ -1,56 +1,58 @@
 /** Avisos de rayos cerca, con la página abierta. La decisión es pura (`decidir`); el resto habla con el navegador. */
-import { distanciaTexto, type EstadoAhora } from '../nucleo/estado';
-import { MIN, lasHoras } from '../nucleo/tiempo';
+import { RATO, distanciaTexto, type EstadoAhora, type Paso } from '../nucleo/estado';
+import { MIN, las, lasHoras, reloj } from '../nucleo/tiempo';
 
-export const CERCA_KM = 30;
-export const ENCIMA_KM = 10;
-/** Sin rayos cerca durante este tiempo, el próximo cuenta como nuevo */
+/** Sin rayos a esa distancia durante este tiempo, el próximo cuenta como nuevo */
 const PAUSA_MS = 30 * MIN;
 /** El dato directo llega en segundos; la imagen de respaldo, hasta 30 min tarde */
 const SIN_DATO_MS = 10 * MIN, SIN_DATO_IMAGEN_MS = 30 * MIN;
+/** Recién abierta, o recién despierta, el dato es viejo solo porque todavía no hubo tiempo de traer otro */
+const GRACIA_MS = 90_000, DORMIDA_MS = 3 * MIN;
 
 export interface Memoria {
-  /** Lo más grave que ya se avisó: 0 nada, 1 a menos de 30 km, 2 a menos de 10 km */
-  avisado: 0 | 1 | 2;
-  /** Hora del último dato con rayos a menos de 30 km */
-  ultimoCerca: number | null;
+  /** Hora del último rayo conocido a menos de 30 km, y a menos de 10 */
+  cerca: number | null;
+  encima: number | null;
   sinDatoDesde: number | null;
   avisadoSinDato: boolean;
 }
-export const MEMORIA_VACIA: Readonly<Memoria> = { avisado: 0, ultimoCerca: null, sinDatoDesde: null, avisadoSinDato: false };
+export const MEMORIA_VACIA: Readonly<Memoria> = { cerca: null, encima: null, sinDatoDesde: null, avisadoSinDato: false };
 
 export interface Aviso { tipo: 'cerca' | 'encima' | 'sin-dato' | 'prueba'; titulo: string; texto: string }
 
-/** Dado lo que ya se avisó y el estado de ahora, si hay que avisar y qué. Nunca avisa que algo terminó. */
-export function decidir(m: Memoria, e: EstadoAhora, ahora: number): { memoria: Memoria; aviso: Aviso | null } {
+/**
+ * Dado lo que ya se avisó y el estado de ahora, si hay que avisar y qué. Nunca avisa que algo terminó.
+ * @param recien la página se acaba de abrir o de despertar: que falte el dato todavía no es noticia
+ */
+export function decidir(m: Memoria, e: EstadoAhora, ahora: number, recien = false): { memoria: Memoria; avisos: Aviso[] } {
   // Lo que no se sabe empieza donde termina el último dato, no cuando la página se dio cuenta
   const limite = e.origen === 'imagen' ? SIN_DATO_IMAGEN_MS : SIN_DATO_MS;
   const atrasado = e.hora !== null && ahora - e.hora > limite;
   const sinDatoDesde = e.km === null ? Math.min(m.sinDatoDesde ?? ahora, e.hora ?? ahora) : atrasado ? e.hora : null;
-  const avisar = sinDatoDesde !== null && !m.avisadoSinDato && ahora - sinDatoDesde > limite;
-  const memoria: Memoria = { ...m, sinDatoDesde, avisadoSinDato: sinDatoDesde !== null && (m.avisadoSinDato || avisar) };
-  const falta: Aviso | null = avisar
-    ? { tipo: 'sin-dato', titulo: 'Me quedé sin datos de rayos', texto: `Desde ${lasHoras(sinDatoDesde, ahora)} no se sabe si hay rayos cerca. Si oís truenos, quedate adentro.` } : null;
-  if (e.km === null || e.km >= CERCA_KM) return { memoria, aviso: falta };
+  const falta = sinDatoDesde !== null && !m.avisadoSinDato && !recien && ahora - sinDatoDesde > limite;
+  // Volvió el dato después de un corte avisado: lo último que se oyó fue "sin datos", así que lo que haya se avisa de nuevo
+  const corte = m.avisadoSinDato && sinDatoDesde === null ? m.sinDatoDesde : null;
+  const nuevo = (p: Paso | null, antes: number | null) => !!p && (antes === null || p.fin - antes > PAUSA_MS || (corte !== null && p.fin > corte));
 
-  const t = e.hora ?? ahora;
-  // Sin rayos en los últimos minutos pero sí hace un rato, `evaluar` informa los de hace un rato y el título empieza con "Sin rayos"
-  const vigente = e.titulo.startsWith('Rayos');
-  const pausa = m.ultimoCerca === null ? Infinity : t - m.ultimoCerca;
-  // Los de hace un rato solo cuentan como nuevos si seguro no son los que ya se avisaron
-  const nuevo = pausa > (vigente ? PAUSA_MS : 2 * PAUSA_MS);
-  if (vigente || nuevo) memoria.ultimoCerca = t;
-  const avisado = nuevo ? 0 : m.avisado;
-  const nivel = e.km < ENCIMA_KM ? 2 : 1;
-  memoria.avisado = Math.max(avisado, nivel) as 1 | 2;
-  if (nivel <= avisado) return { memoria, aviso: falta };
-  return {
-    memoria,
-    aviso: {
-      tipo: nivel === 2 ? 'encima' : 'cerca',
-      titulo: vigente ? e.titulo : `Hubo rayos ${distanciaTexto(e.km)} hace un rato`,
+  const { cerca, encima } = e.pasos, avisos: Aviso[] = [];
+  const cual = nuevo(encima, m.encima) ? 'encima' : nuevo(cerca, m.cerca) ? 'cerca' : null;
+  if (cual) {
+    const p = e.pasos[cual]!, t = e.hora ?? ahora;
+    // El título habla de los últimos 10 minutos; de lo anterior hay que hablar en pasado
+    const vigente = t - p.fin < RATO - MIN;
+    avisos.push({
+      tipo: cual,
+      titulo: vigente ? e.titulo : `Hubo rayos ${distanciaTexto(p.km)} cerca de ${las(p.fin)}`,
       texto: `${vigente ? e.consejo : 'Quedate bajo techo: puede haber más.'} Dato del satélite de ${lasHoras(t, ahora)}.`,
+    });
+  }
+  if (falta) avisos.push({ tipo: 'sin-dato', titulo: 'Me quedé sin datos de rayos', texto: `Desde ${lasHoras(sinDatoDesde, ahora)} no se sabe si hay rayos cerca. Si oís truenos, quedate adentro.` });
+  return {
+    memoria: {
+      cerca: cerca ? Math.max(m.cerca ?? 0, cerca.fin) : m.cerca, encima: encima ? Math.max(m.encima ?? 0, encima.fin) : m.encima,
+      sinDatoDesde, avisadoSinDato: sinDatoDesde !== null && (m.avisadoSinDato || falta),
     },
+    avisos,
   };
 }
 
@@ -61,12 +63,18 @@ export class Avisos {
   prendido = leer('avisos') === '1';
   sonido = leer('avisos-sonido') !== '0';
   vibracion = leer('avisos-vibracion') !== '0';
-  /** El último, hasta que alguien lo cierra */
-  visible: Aviso | null = null;
+  /** El último de rayos queda hasta que alguien lo cierra: nada lo tapa ni lo borra */
+  private deRayos: Aviso | null = null;
+  /** Que faltan datos se dice al lado, y se va solo cuando vuelven */
+  private deFalta: Aviso | null = null;
   pantalla = false;
   readonly puedeVibrar = typeof navigator !== 'undefined' && 'vibrate' in navigator;
   readonly puedePantalla = typeof navigator !== 'undefined' && 'wakeLock' in navigator;
   private memoria: Memoria = { ...MEMORIA_VACIA };
+  /** En el cronómetro de `reloj`, ms */
+  private ultimaRevision = -Infinity;
+  private desperto = 0;
+  private sueltas = new Map<string, Notification>();
   private audio: AudioContext | null = null;
   private traba: WakeLockSentinel | null = null;
 
@@ -75,11 +83,15 @@ export class Avisos {
     try {
       // Que recargar la página no repita el aviso
       const g = JSON.parse(leer('avisos-memoria') ?? 'null') as Partial<Memoria> | null;
-      if (g) this.memoria = { ...MEMORIA_VACIA, avisado: g.avisado ?? 0, ultimoCerca: g.ultimoCerca ?? null };
+      if (g) this.memoria = { ...MEMORIA_VACIA, cerca: g.cerca ?? null, encima: g.encima ?? null };
     } catch { /* se empieza de cero */ }
     // El navegador no deja sonar hasta que alguien toca la página
     if (this.prendido) document.addEventListener('pointerup', () => this.despertarAudio(), { once: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && this.pantalla) void this.trabar(); });
+  }
+
+  get visibles(): Aviso[] {
+    return [this.deRayos, this.deFalta].filter((a) => a !== null);
   }
 
   /** 'no-hay' en navegadores sin notificaciones, como Safari de iPhone si la página no está instalada. */
@@ -96,12 +108,13 @@ export class Avisos {
     escribir('avisos', si ? '1' : '0');
     if (si) {
       this.memoria = { ...MEMORIA_VACIA };
+      this.ultimaRevision = -Infinity;
       this.despertarAudio();
       this.alPrender();
       this.cambio();
       if (this.permiso === 'default') await Notification.requestPermission().catch(() => {});
     } else {
-      this.visible = null;
+      this.cerrar();
       this.pantalla = false;
       void this.trabar();
     }
@@ -118,45 +131,73 @@ export class Avisos {
   /** Llamar con cada dato nuevo y cada tanto, también en segundo plano (no desde requestAnimationFrame). */
   revisar(e: EstadoAhora, ahora: number): void {
     if (!this.prendido) return;
+    const c = reloj.continuo();
+    if (c - this.ultimaRevision > DORMIDA_MS) this.desperto = c;
+    this.ultimaRevision = c;
     const antes = JSON.stringify(this.memoria);
-    const { memoria, aviso } = decidir(this.memoria, e, ahora);
+    const { memoria, avisos } = decidir(this.memoria, e, ahora, c - this.desperto < GRACIA_MS);
     this.memoria = memoria;
     const despues = JSON.stringify(memoria);
     if (despues !== antes) escribir('avisos-memoria', despues);
-    if (aviso) this.dar(aviso);
     // Si volvieron los datos, decir que faltan sería mentira
-    else if (this.visible?.tipo === 'sin-dato' && memoria.sinDatoDesde === null) this.cerrar();
+    if (this.deFalta && memoria.sinDatoDesde === null) {
+      this.deFalta = null;
+      void this.quitar('rayos-falta');
+      this.cambio();
+    }
+    if (avisos.length) this.dar(avisos);
   }
 
   probar(): void {
-    this.dar({ tipo: 'prueba', titulo: 'Esto es una prueba', texto: 'Así se ve y se oye un aviso de rayos cerca.' });
+    this.dar([{ tipo: 'prueba', titulo: 'Esto es una prueba', texto: 'Así se ve y se oye un aviso de rayos cerca.' }]);
   }
 
   cerrar(): void {
-    this.visible = null;
+    this.deRayos = this.deFalta = null;
+    for (const t of ['rayos', 'rayos-falta', 'rayos-prueba']) void this.quitar(t);
     this.cambio();
   }
 
-  private dar(a: Aviso): void {
-    this.visible = a;
+  private dar(avisos: Aviso[]): void {
+    for (const a of avisos) {
+      if (a.tipo === 'sin-dato') this.deFalta = a;
+      // La prueba no puede tapar un aviso de verdad
+      else if (a.tipo !== 'prueba' || !this.deRayos) this.deRayos = a;
+      void this.notificar(a);
+    }
     if (this.sonido) this.sonar();
     if (this.vibracion && this.puedeVibrar) navigator.vibrate([250, 120, 250]);
-    void this.notificar(a);
     this.cambio();
   }
 
   private async notificar(a: Aviso): Promise<void> {
     if (this.permiso !== 'granted') return;
     // `renotify`: que el segundo aviso también suene, aunque reemplace al primero
-    const o = { body: `${a.texto} No es una alerta oficial.`, tag: `rayos-${a.tipo}`, renotify: true, icon: '/iconos/icono-192.png', lang: 'es-AR' };
+    const tag = a.tipo === 'sin-dato' ? 'rayos-falta' : a.tipo === 'prueba' ? 'rayos-prueba' : 'rayos';
+    const o = { body: `${a.texto} No es una alerta oficial.`, tag, renotify: true, icon: '/iconos/icono-192.png', lang: 'es-AR' };
     try {
       // En Chrome para Android solo anda a través del service worker
       const reg = await navigator.serviceWorker?.getRegistration();
       if (reg?.active) await reg.showNotification(a.titulo, o);
-      else new Notification(a.titulo, o).onclick = () => window.focus();
+      else {
+        const n = new Notification(a.titulo, o);
+        n.onclick = () => window.focus();
+        this.sueltas.set(tag, n);
+      }
     } catch (e) {
       console.warn('No se pudo mostrar la notificación:', e);
     }
+  }
+
+  /** Saca la notificación del teléfono */
+  private async quitar(tag: string): Promise<void> {
+    this.sueltas.get(tag)?.close();
+    this.sueltas.delete(tag);
+    if (this.permiso !== 'granted') return;
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      for (const n of (await reg?.getNotifications({ tag })) ?? []) n.close();
+    } catch { /* queda hasta que la saquen a mano */ }
   }
 
   private despertarAudio(): void {

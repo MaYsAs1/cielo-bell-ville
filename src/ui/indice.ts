@@ -3,7 +3,7 @@ import type { App } from '../app/app';
 import { distanciaTexto, type EstadoAhora } from '../nucleo/estado';
 import type { Serie } from '../fuentes/openmeteo';
 import { NIVELES_INDICE, calcularIndice, type EntradaIndice, type Factor, type Indice } from '../nucleo/indice';
-import { HORA, horaLocal } from '../nucleo/tiempo';
+import { HORA, las } from '../nucleo/tiempo';
 import { con, falta, juntar, minuscula, num, procedencia } from './piezas';
 
 /** El peor valor entre la hora actual y las 3 siguientes. null si no hay ninguno. */
@@ -22,7 +22,7 @@ export function indiceDe(app: App, e: EstadoAhora, ahora: number): Indice {
     rafaga: peor(p.horas, p.h.wind_gusts_10m, ahora, 'max'),
     probLluvia: peor(p.horas, p.h.precipitation_probability, ahora, 'max'),
   } : nada;
-  return calcularIndice({ ...m, rayoKm: e.km } satisfies EntradaIndice);
+  return calcularIndice({ ...m, rayoKm: e.km30 } satisfies EntradaIndice);
 }
 
 function valorDe(f: Factor): string {
@@ -49,7 +49,7 @@ export function indice(app: App, e: EstadoAhora, ahora: number): TemplateResult 
       <p class="pt"><span><b>${f.aporte === null ? '—' : pts[k]}</b> de ${f.maximo}</span></p>
       <p class="regla">Suma de ${f.regla}</p></li>`)}</ol>
     <p class="nota"><b>La cuenta:</b> ${i.factores.filter((f) => f.aporte !== null).map((f) => pts[i.factores.indexOf(f)]).join(' + ')} = ${i.total}. Cada factor suma en proporción entre los dos valores que figuran debajo de su nombre, y toma el peor valor de las próximas 3 horas.</p>
-    ${procedencia({ tipo: 'est', por: 'con datos de Open-Meteo y GOES-19', hora: Math.min(app.pronostico.hora ?? ahora, e.hora ?? ahora), ahora, lectura: app.pronostico, horaTexto: `a las ${horaLocal(ahora)}` })}`;
+    ${procedencia({ tipo: 'est', por: 'con datos de Open-Meteo y GOES-19', hora: Math.min(app.pronostico.hora ?? ahora, e.hora ?? ahora), ahora, lectura: app.pronostico, horaTexto: `a ${las(ahora)}` })}`;
 }
 
 /** Redondeo por mayor resto: la suma de los puntos que se ven da el total que se ve. */

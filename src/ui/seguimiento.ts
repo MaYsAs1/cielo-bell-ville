@@ -16,7 +16,15 @@ export function relevantes(n: NucleoSeguido[], maximo = 3): NucleoSeguido[] {
   return n.filter((q) => q.cercaKm <= SEGUIR_HASTA_KM).sort((a, b) => ORDEN[a.llegada.tipo] - ORDEN[b.llegada.tipo] || a.cercaKm - b.cercaKm).slice(0, maximo);
 }
 
-export function describirNucleo(q: NucleoSeguido): { titulo: string; mueve: Trozo; llega: Trozo } {
+/** El horario sale del último dato, que puede tener un rato: si ya empezó o ya pasó, no se lo da como algo que falta. */
+function horario(desde: number, hasta: number, ahora: number): Trozo {
+  const a = a5(desde, false), b = a5(hasta, true);
+  if (b <= ahora) return html`Podía llegar entre ${valor('est', las(a))} y ${valor('est', las(b))}, y esa hora ya pasó: puede estar cerca. Mirá el estado de arriba.`;
+  if (a <= ahora) return html`Si sigue igual, puede llegar en cualquier momento, hasta ${valor('est', las(b))}.`;
+  return html`Si sigue igual, llegaría entre ${valor('est', las(a))} y ${valor('est', las(b))}.`;
+}
+
+export function describirNucleo(q: NucleoSeguido, ahora: number): { titulo: string; mueve: Trozo; llega: Trozo } {
   const l = q.llegada;
   // El rumbo se toma de la celda más cercana, que es de donde vendría
   const c = q.celdas.reduce((a, b) => (Math.hypot(b.e, b.n) < Math.hypot(a.e, a.n) ? b : a));
@@ -27,7 +35,7 @@ export function describirNucleo(q: NucleoSeguido): { titulo: string; mueve: Troz
       ? html`Va hacia el ${nombreRumbo(q.movimiento.hacia)} a unos ${valor('est', con(Math.round(q.movimiento.kmh / 5) * 5, 'km/h'))}.`
       : '',
     llega: l.tipo === 'encima' ? 'Quedate adentro.'
-      : l.tipo === 'llega' ? html`Si sigue igual, llegaría entre ${valor('est', las(a5(l.desde, false)))} y ${valor('est', las(a5(l.hasta, true)))}.`
+      : l.tipo === 'llega' ? horario(l.desde, l.hasta, ahora)
       : l.tipo === 'viene' ? 'Viene hacia acá. Al borde le falta más de una hora, así que no doy un horario, pero puede haber rayos cerca antes.'
       : l.tipo === 'pasa-lejos' ? 'No viene derecho hacia acá, pero puede cambiar de rumbo o pueden formarse otros núcleos: no lo tomes como seguro.'
       : l.tipo === 'se-aleja' ? 'Por ahora se mueve en otra dirección. Eso no quiere decir que ya puedas salir.'
@@ -39,11 +47,13 @@ const dudoso = (q: NucleoSeguido) => q.llegada.tipo === 'sin-estimar' && q.llega
 const unir = (v: string[]) => (v.length < 2 ? v.join('') : `${v.slice(0, -1).join(', ')} y ${v.at(-1)}`);
 
 /** Los que no se pueden seguir van juntos en un solo renglón: repetir la misma duda no agrega nada. */
-export function listaNucleos(n: NucleoSeguido[]): TemplateResult {
-  const cerca = relevantes(n, 99), claros = cerca.filter((q) => !dudoso(q)).slice(0, 3), dudas = cerca.filter(dudoso).slice(0, 4);
-  const lugares = [...new Set(dudas.map((q) => minuscula(describirNucleo(q).titulo.replace(', con el borde', ''))))];
+export function listaNucleos(n: NucleoSeguido[], ahora: number): TemplateResult {
+  const cerca = relevantes(n, 99), dudas = cerca.filter(dudoso).slice(0, 4);
+  // De los que están encima alcanza con uno: todos dirían lo mismo
+  const claros = cerca.filter((q, i) => !dudoso(q) && !(q.llegada.tipo === 'encima' && i > 0)).slice(0, 3);
+  const lugares = [...new Set(dudas.map((q) => minuscula(describirNucleo(q, ahora).titulo.replace(', con el borde', ''))))];
   return html`<ul class="nucleos">${claros.map((q) => {
-      const d = describirNucleo(q);
+      const d = describirNucleo(q, ahora);
       return html`<li class=${q.llegada.tipo}><h3>${d.titulo}</h3><p>${d.mueve} ${d.llega}</p></li>`;
     })}
     ${dudas.length ? html`<li><h3>${claros.length ? (lugares.length > 1 ? 'Otros sin seguimiento claro' : 'Otro sin seguimiento claro') : 'Sin seguimiento claro'}</h3>
@@ -57,7 +67,7 @@ export function seguimiento(app: App, e: EstadoAhora, ahora: number): TemplateRe
     ${e.nivel === 'sin-dato' || !d ? html`<p class="falta">Sin un dato de rayos bueno y reciente no se pueden seguir las tormentas.</p>`
       : d.ventanas.length < 3 ? html`<p class="nota">Hacen falta los últimos 30 minutos de rayos para seguir las tormentas${app.ahorro ? '. Con el ahorro de datos se juntan de a poco' : '. Se están bajando'}.</p>`
       : !r.length ? html`<p class="nota">No hay núcleos con rayos a menos de ${con(SEGUIR_HASTA_KM, 'km')}${lejos ? `, aunque sí más lejos (${lejos})` : ''}. Una tormenta también puede formarse acá mismo, sin venir de ningún lado.</p>`
-      : html`${listaNucleos(n)}
-        <details><summary>Cuánto le acierta</summary><p class="nota">Se probó con la tormenta del 30/12/2026, simulando pueblos cada 25 km. Dio un horario ${num(S.avisos)} veces: en el ${pct(S.llegaronEnLaHora)} hubo rayos a menos de 10 km dentro de la hora, y en el ${pct(S.dentroDelHorario)} llegaron en el horario dado, que en promedio abarca ${S.anchoMedioMin} minutos. Cuando dijo que una venía pero sin horario, hubo rayos cerca dentro de la hora el ${pct(S.vienePeroSinHora)} de las veces. Y cuando dijo que se alejaban o que no venían derecho, igual los hubo el ${pct(S.seAlejaPeroLlego)} y el ${pct(S.pasaLejosPeroLlego)}. Es una sola noche: en otras puede andar peor.</p></details>`}
+      : html`${listaNucleos(n, ahora)}
+        <details><summary>Cuánto le acierta</summary><p class="nota">Se probó con los rayos reales de ${S.noches} tormentas de noviembre y diciembre de 2026, distintas de las que se usaron para ajustarlo, simulando pueblos cada 80 km. Dio un horario ${num(S.avisos)} veces: en el ${pct(S.llegaronEnLaHora)} hubo rayos a menos de 10 km dentro de la hora, y en el ${pct(S.dentroDelHorario)} llegaron en el horario dado, que en promedio abarca ${S.anchoMedioMin} minutos. La mayoría de las veces no alcanzó para seguir la tormenta: ahí los hubo el ${pct(S.sinEstimar)} de las veces. Cuando dijo que una venía pero sin horario, el ${pct(S.vienePeroSinHora)}. Y cuando dijo que se alejaban o que no venían derecho, igual los hubo el ${pct(S.seAlejaPeroLlego)} y el ${pct(S.pasaLejosPeroLlego)}.</p></details>`}
     ${d ? procedencia({ tipo: 'est', por: 'por esta página con los rayos de GOES-19', hora: d.fin, ahora }) : nothing}`;
 }

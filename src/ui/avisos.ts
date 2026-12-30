@@ -7,10 +7,15 @@ import './avisos.css';
 
 /** Va antes de <main>. La zona existe siempre, vacía: si no, los lectores de pantalla no anuncian lo que aparece. */
 export function cartel(a: Avisos): TemplateResult {
-  const v = a.visible;
-  return html`<div class="cartel" role="alert">${v ? html`<div>
-      <p><b>${juntar(v.titulo)}</b> ${juntar(v.texto)}</p>
-      <button type="button" @click=${() => a.cerrar()}>Entendido</button></div>` : nothing}</div>`;
+  const v = a.visibles;
+  const cerrar = () => {
+    a.cerrar();
+    // El botón desaparece: sin esto, el teclado y el lector vuelven al principio de la página
+    requestAnimationFrame(() => document.getElementById('estado')?.focus({ preventScroll: true }));
+  };
+  return html`<div class="cartel" role="alert">${v.length ? html`<div>
+      <div class="txt">${v.map((q) => html`<p><b>${juntar(q.titulo)}</b> <span>${juntar(q.texto)}</span></p>`)}</div>
+      <button type="button" @click=${cerrar}>Entendido</button></div>` : nothing}</div>`;
 }
 
 const casilla = (texto: string, puesta: boolean, cambiar: (si: boolean) => void) => html`<label class="av-op">
@@ -38,5 +43,5 @@ export function seccionAvisos(a: Avisos): TemplateResult {
       </div>
       ${a.sonido && !a.sonidoListo ? html`<p class="nota">Para que pueda sonar, tocá la página una vez después de abrirla.</p>` : nothing}
       <button type="button" class="chico" @click=${() => a.probar()}>Probar el aviso</button>
-      <p class="nota">Avisa cuando aparecen rayos a menos de 30\u00a0km, de nuevo si caen a menos de 10\u00a0km, y si pasan más de 10\u00a0minutos sin datos nuevos (30 si está usando la imagen de respaldo). No avisa cuando se van.</p>` : nothing}`;
+      <p class="nota">Avisa cuando aparecen rayos a menos de 30\u00a0km, de nuevo si caen a menos de 10\u00a0km, otra vez si vuelven después de media hora, y si pasan más de 10\u00a0minutos sin datos nuevos (30 si está usando la imagen de respaldo). No avisa cuando se van.</p>` : nothing}`;
 }

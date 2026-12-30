@@ -2,7 +2,7 @@
 @font-face { font-family: Archivo; src: url(/fuentes-letra/archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap }
 @font-face { font-family: Manuale; font-style: italic; src: url(/fuentes-letra/manuale.woff2) format("woff2"); font-weight: 300 800; font-display: swap }
 * { box-sizing: border-box; margin: 0 }
-html { -webkit-text-size-adjust: 100%; background: var(--hondo, #0b100a); scroll-padding: var(--cartel, 0px) 0 calc(var(--pie, 64px) + 12px) }
+html { -webkit-text-size-adjust: 100%; background: var(--hondo, #0b100a); scroll-padding: var(--cartel, 0px) 0 calc(var(--pie, 64px) + min(var(--panel, 0px), 60vh) + 12px) }
 :root { --regla: 46px; --borde: 59px; --der: 14px; --km: 24px; --barra: 64px }
 body { font-family: Archivo, system-ui, sans-serif; font-size: 1rem; line-height: 1.42; color: var(--tinta, #ecefe2); background: var(--hondo, #0b100a); font-variant-numeric: lining-nums; overflow-x: hidden; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left) }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0 }
@@ -90,7 +90,7 @@ section h3 { font-size: 1.0625rem; line-height: 1.25; font-weight: 640 }
 .trazos li i.t-est { background-size: 100% 100% }
 
 /* Mapa */
-.escalas { display: flex; margin-top: 12px; border-bottom: 1.5px solid var(--linea) }
+.escalas { display: flex; flex-wrap: wrap; margin-top: 12px; border-bottom: 1.5px solid var(--linea) }
 .escalas button { flex: 1; min-height: 48px; background: none; border: 0; font-size: 0.9375rem; font-weight: 560; color: var(--tinta2); cursor: pointer }
 .escalas button[aria-pressed=true] { color: var(--tinta); box-shadow: inset 0 -4px 0 var(--tinta) }
 .mapa { position: relative; margin: 0 calc(-1 * var(--der)) 0 -18px }
@@ -161,7 +161,7 @@ td:first-child, th:first-child { text-align: left; padding-left: 0; white-space:
 .dias li.tit { min-height: 0; border-top: 0; padding-bottom: 6px; align-items: end; font-size: 0.8125rem; line-height: 1.15; color: var(--tinta2) }
 .dias .tit span + span { text-align: right } .dias .tit span:nth-child(2) { text-align: center }
 
-.escala { position: relative; height: 16px; margin: 18px 0 44px; box-shadow: inset 0 0 0 1px var(--tinta2) }
+.escala { position: relative; height: 16px; margin: 18px 0 2.75rem; box-shadow: inset 0 0 0 1px var(--tinta2) }
 .escala i { position: absolute; left: 0; top: 0; bottom: 0; background-image: repeating-linear-gradient(115deg, var(--tinta) 0 2px, transparent 2px 4.5px); border-right: 3px solid var(--tinta) }
 .escala span { position: absolute; top: 20px; font-size: 0.8125rem; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--tinta2) }
 .escala span::before { content: ""; position: absolute; left: 0; top: -20px; height: 16px; width: 1px; background: var(--tinta2) }
@@ -169,7 +169,7 @@ td:first-child, th:first-child { text-align: left; padding-left: 0; white-space:
 .factores { display: grid; gap: 15px; margin-top: 14px }
 .factores li { display: grid; grid-template-columns: 1fr auto; gap: 0 14px; font-variant-numeric: tabular-nums }
 .factores p { font-size: 0.9375rem; line-height: 1.3 }
-.factores li > p:first-child { display: flex; justify-content: space-between; gap: 10px; grid-column: 1/-1 }
+.factores li > p:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; grid-column: 1/-1 }
 .factores li > p:first-child span { text-align: right; white-space: nowrap }
 .factores b { font-weight: 620 }
 .barra-f { position: relative; height: 12px; align-self: center }
@@ -239,4 +239,15 @@ footer p + p { margin-top: 8px }
   .barra p { font-size: 0.9375rem; padding-left: var(--borde) }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important } }
-@media (forced-colors: active) { .sello, .viejo { border: 1px solid } }
+/* Letra muy grande en una pantalla angosta: de a uno por renglón */
+@media (max-width: 11em) { .ahora { grid-template-columns: minmax(0, 1fr) } .frase { flex-wrap: wrap } .factores li > p:first-child span { white-space: normal; text-align: left } }
+/* Contraste forzado: los dibujos usan estas variables y el navegador no los toca. Los colores de los rayos quedan, porque son los del mapa */
+@media (forced-colors: active) {
+  :root { --tinta: CanvasText !important; --tinta2: CanvasText !important; --c-tinta: CanvasText !important; --c-tinta2: CanvasText !important; --linea: GrayText !important; --hondo: Canvas !important; --suelo: Canvas !important; --suelo-b: Canvas !important; --noche: Canvas !important; --lluvia: LinkText !important; --foco: Highlight !important; --barra-t: ButtonText !important; --barra-l: ButtonBorder !important }
+  .sello, .viejo { border: 1px solid }
+  .edades i, .cl, .rosa path { forced-color-adjust: none }
+  .edades i { box-shadow: 0 0 0 1px CanvasText }
+  .barra-f i, .escala i, .cota i, .cota i::before, .cota i::after, .cota, .nubes i { forced-color-adjust: none }
+  .barra-f .max { border: 1px solid CanvasText } .escala { border: 1px solid }
+  .escalas button[aria-pressed=true] { border-bottom: 4px solid Highlight }
+}
