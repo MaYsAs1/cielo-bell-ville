@@ -1,9 +1,13 @@
 /** Avisos de rayos cerca, con la página abierta. La decisión es pura (`decidir`); el resto habla con el navegador. */
 import { RATO, distanciaTexto, type EstadoAhora, type Paso } from '../nucleo/estado';
+import { LARGO_VENTANA } from '../fuentes/rayos';
 import { MIN, las, lasHoras, reloj } from '../nucleo/tiempo';
 
-/** Sin rayos a esa distancia durante este tiempo, el próximo cuenta como nuevo */
-const PAUSA_MS = 30 * MIN;
+/**
+ * Media hora sin rayos a esa distancia, y el próximo cuenta como nuevo. De cada rayo se sabe el fin de su ventana, que puede
+ * ser hasta 5 min después: medida así, una pausa de 30 min puede parecer de 25. Ante la duda, se avisa.
+ */
+const PAUSA_MS = 30 * MIN - LARGO_VENTANA;
 /** El dato directo llega en segundos; la imagen de respaldo, hasta 30 min tarde */
 const SIN_DATO_MS = 10 * MIN, SIN_DATO_IMAGEN_MS = 30 * MIN;
 /** Recién abierta, o recién despierta, el dato es viejo solo porque todavía no hubo tiempo de traer otro */
@@ -18,7 +22,9 @@ export interface Memoria {
 }
 export const MEMORIA_VACIA: Readonly<Memoria> = { cerca: null, encima: null, sinDatoDesde: null, avisadoSinDato: false };
 
-export interface Aviso { tipo: 'cerca' | 'encima' | 'sin-dato' | 'prueba'; titulo: string; texto: string }
+export interface Aviso { tipo: 'cerca' | 'encima' | 'sin-dato' | 'prueba'; titulo: string; texto: string;
+  /** Hora del dato, en los de rayos, ms UTC */
+  hora?: number }
 
 /**
  * Dado lo que ya se avisó y el estado de ahora, si hay que avisar y qué. Nunca avisa que algo terminó.
@@ -32,7 +38,7 @@ export function decidir(m: Memoria, e: EstadoAhora, ahora: number, recien = fals
   const falta = sinDatoDesde !== null && !m.avisadoSinDato && !recien && ahora - sinDatoDesde > limite;
   // Volvió el dato después de un corte avisado: lo último que se oyó fue "sin datos", así que lo que haya se avisa de nuevo
   const corte = m.avisadoSinDato && sinDatoDesde === null ? m.sinDatoDesde : null;
-  const nuevo = (p: Paso | null, antes: number | null) => !!p && (antes === null || p.fin - antes > PAUSA_MS || (corte !== null && p.fin > corte));
+  const nuevo = (p: Paso | null, antes: number | null) => !!p && (antes === null || p.fin - antes >= PAUSA_MS || (corte !== null && p.fin > corte));
 
   const { cerca, encima } = e.pasos, avisos: Aviso[] = [];
   const cual = nuevo(encima, m.encima) ? 'encima' : nuevo(cerca, m.cerca) ? 'cerca' : null;
@@ -41,7 +47,7 @@ export function decidir(m: Memoria, e: EstadoAhora, ahora: number, recien = fals
     // El título habla de los últimos 10 minutos; de lo anterior hay que hablar en pasado
     const vigente = t - p.fin < RATO - MIN;
     avisos.push({
-      tipo: cual,
+      tipo: cual, hora: t,
       titulo: vigente ? e.titulo : `Hubo rayos ${distanciaTexto(p.km)} cerca de ${las(p.fin)}`,
       texto: `${vigente ? e.consejo : 'Quedate bajo techo: puede haber más.'} Dato del satélite de ${lasHoras(t, ahora)}.`,
     });
@@ -71,8 +77,8 @@ export class Avisos {
   readonly puedeVibrar = typeof navigator !== 'undefined' && 'vibrate' in navigator;
   readonly puedePantalla = typeof navigator !== 'undefined' && 'wakeLock' in navigator;
   private memoria: Memoria = { ...MEMORIA_VACIA };
-  /** En el cronómetro de `reloj`, ms */
-  private ultimaRevision = -Infinity;
+  /** Instantes de `reloj`; null = la próxima revisión es la primera */
+  private ultimaRevision: number | null = null;
   private desperto = 0;
   private sueltas = new Map<string, Notification>();
   private audio: AudioContext | null = null;
@@ -108,7 +114,7 @@ export class Avisos {
     escribir('avisos', si ? '1' : '0');
     if (si) {
       this.memoria = { ...MEMORIA_VACIA };
-      this.ultimaRevision = -Infinity;
+      this.ultimaRevision = null;
       this.despertarAudio();
       this.alPrender();
       this.cambio();
@@ -131,11 +137,11 @@ export class Avisos {
   /** Llamar con cada dato nuevo y cada tanto, también en segundo plano (no desde requestAnimationFrame). */
   revisar(e: EstadoAhora, ahora: number): void {
     if (!this.prendido) return;
-    const c = reloj.continuo();
-    if (c - this.ultimaRevision > DORMIDA_MS) this.desperto = c;
+    const c = reloj.instante();
+    if (this.ultimaRevision === null || reloj.pasaron(this.ultimaRevision) > DORMIDA_MS) this.desperto = c;
     this.ultimaRevision = c;
     const antes = JSON.stringify(this.memoria);
-    const { memoria, avisos } = decidir(this.memoria, e, ahora, c - this.desperto < GRACIA_MS);
+    const { memoria, avisos } = decidir(this.memoria, e, ahora, reloj.pasaron(this.desperto) < GRACIA_MS);
     this.memoria = memoria;
     const despues = JSON.stringify(memoria);
     if (despues !== antes) escribir('avisos-memoria', despues);

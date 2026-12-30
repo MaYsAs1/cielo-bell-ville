@@ -93,14 +93,54 @@ describe('relojes', () => {
       for (const error of [-60, 60]) {
         const r = telefono(error);
         r.fijar(real());
+        const inicio = r.instante();
         pasa(5);
         vi.setSystemTime(real());
         // Para adelante no se distingue de haber dormido: hasta preguntar, los datos parecen más viejos y no más nuevos
         expect(r.ahora() - real()).toBeGreaterThanOrEqual(-1000);
         r.fijar(real());
         expect(Math.abs(r.ahora() - real())).toBeLessThan(1000);
-        expect(r.continuo() / MIN).toBeCloseTo(5, 1);
+        expect(r.pasaron(inicio) / MIN).toBeCloseTo(5, 1);
       }
+    });
+    it('con siestas y correcciones mezcladas, nunca parece que pasó más tiempo del que pasó', () => {
+      let semilla = 7;
+      const azar = () => (semilla = (semilla * 16807) % 2147483647) / 2147483647;
+      let dudas = 0;
+      for (let n = 0; n < 400; n++) {
+        let verdad = T;                                    // hora verdadera
+        const r = telefono(azar() < 0.5 ? 0 : Math.round(azar() * 180 - 90));
+        const marcas: { v: number; i: number }[] = [];
+        const hora = () => verdad;
+        if (azar() < 0.7) r.fijar(hora()); else r.ajustar(hora() - 20_000, true);
+        // Sin saber nunca si anda bien, un teléfono adelantado no se puede descubrir: solo se prueba con servidor al final
+        for (let k = 0; k < 8; k++) {
+          const que = azar(), min = 1 + Math.floor(azar() * 40);
+          if (que < 0.35) { pasa(min); verdad += min * MIN; }
+          else if (que < 0.6) { verdad += min * MIN; vi.setSystemTime(Date.now() + min * MIN); }   // durmió: el cronómetro no avanzó
+          else if (que < 0.75) vi.setSystemTime(verdad);                                           // le corrigieron la hora
+          else if (que < 0.9) r.fijar(hora());
+          else marcas.push({ v: verdad, i: r.instante() });
+          for (const m of marcas) {
+            const mal = r.pasaron(m.i) - (verdad - m.v);
+            expect(mal, `caso ${n}, paso ${k}`).toBeLessThan(2.3 * MIN);
+            if (mal < -3 * MIN) dudas++;
+          }
+        }
+        r.fijar(hora());
+        expect(Math.abs(r.ahora() - verdad)).toBeLessThan(2.1 * MIN);
+      }
+      expect(dudas).toBeGreaterThan(0); // la duda se resuelve para el lado de esperar más
+    });
+    it('dormido y sin servidor, el dato directo confirma que había dormido', () => {
+      const r = telefono(-60);
+      r.ajustar(real() - 20_000, true);
+      const i = r.instante();
+      vi.setSystemTime(Date.now() + 20 * MIN); // la hora verdadera también avanzó 20
+      expect(r.pasaron(i)).toBeLessThan(MIN);
+      r.ajustar(real() + 20 * MIN - 20_000, true);
+      expect(r.pasaron(i) / MIN).toBeCloseTo(20, 1);
+      expect(r.salto).toBe(false);
     });
     it('sin servidor, después de corregirlo alcanza con el dato directo', () => {
       const r = telefono(-60);

@@ -80,10 +80,10 @@ export function minutosVistos(v: Ventana[], fin: number): number {
 }
 
 /**
- * @param viene el seguimiento dice que algún núcleo viene hacia acá. El rayo más cercano puede alejarse mientras otro
- *   núcleo llega: en ese caso el título no dice "alejándose".
+ * @param seg lo que dice el seguimiento, para no contradecirlo hacia el lado de menos peligro: si un núcleo viene, el título
+ *   no dice "alejándose" aunque el rayo más cercano se aleje; si uno está encima (cuenta el borde de su celda), es peligro.
  */
-export function evaluar(d: DatosRayos | null, ahora: number, motivo?: string, viene = false): EstadoAhora {
+export function evaluar(d: DatosRayos | null, ahora: number, motivo?: string, seg: { viene: boolean; encima: boolean } = { viene: false, encima: false }): EstadoAhora {
   const base = { hora: d?.fin ?? null, desde: null, origen: d?.origen ?? null, cercano: null, tendencia: NADA, km30: null, pasos: { cerca: null, encima: null } };
   const nada = (titulo: string, consejo: string, detalle: string[]): EstadoAhora =>
     ({ ...base, titulo, nivel: 'sin-dato', nombreNivel: NOMBRE['sin-dato'], consejo, detalle, km: null });
@@ -166,12 +166,12 @@ export function evaluar(d: DatosRayos | null, ahora: number, motivo?: string, vi
   }
 
   const km = cercano.km;
-  const medida = tendenciaSegura(d.ventanas), contradice = viene && medida.tendencia === 'aleja';
+  const medida = tendenciaSegura(d.ventanas), contradice = seg.viene && medida.tendencia === 'aleja';
   const t: ResultadoTendencia = contradice ? { ...medida, tendencia: 'estable' } : medida;
   const cola = km < 10 ? '' : t.tendencia === 'acerca' ? ', acercándose' : t.tendencia === 'aleja' ? ', alejándose' : '';
   const titulo = km < 5 ? 'Rayos sobre Bell Ville' : km < 10 ? 'Rayos a menos de 10 km' : `Rayos ${lugar(cercano)}${cola}`;
 
-  const propio = nivelDe(km);
+  const propio = seg.encima ? 'peligro' : nivelDe(km);
   const medido = peor ? peorDe(propio, nivelPasado(peor.c.km)) : propio;
   // Rayos lejos, pero falta ver una parte o el dato tiene un rato: eso no alcanza para decir "riesgo bajo"
   const sinConfirmar = medido === 'bajo' && (!!hueco || edad > ATRASADO);

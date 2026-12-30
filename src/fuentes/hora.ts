@@ -2,6 +2,7 @@
 import { MIN, reloj } from '../nucleo/tiempo';
 
 const CADA = 10 * MIN, LIMITE_MS = 2500;
+/** En performance.now(): con el teléfono dormido se frena, pero al despertar la hora salta y se pregunta igual */
 let proxima = -Infinity;
 let enCurso: Promise<void> | null = null;
 
@@ -20,7 +21,14 @@ async function preguntar(): Promise<void> {
 export function verificarHora(): Promise<void> {
   reloj.ahora();
   if (enCurso) return enCurso;
-  if (reloj.continuo() < proxima && !(reloj.salto && reloj.continuo() > proxima - CADA + 20_000)) return Promise.resolve();
-  proxima = reloj.continuo() + CADA;
+  const c = performance.now();
+  if (c < proxima && !(reloj.salto && c > proxima - CADA + 20_000)) return Promise.resolve();
+  proxima = c + CADA;
   return (enCurso = preguntar().finally(() => { enCurso = null; }));
+}
+
+/** Hora para anotarle a un pedido que acaba de llegar: espera a saber si el teléfono la tiene bien. */
+export async function horaPedido(): Promise<number> {
+  await verificarHora();
+  return reloj.ahora();
 }

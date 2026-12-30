@@ -7,7 +7,7 @@ import { mensajeDe } from '../fuentes/red';
 import { armarCorte, type Corte } from '../nucleo/corte';
 import { COBERTURA_MINIMA, evaluar, type EstadoAhora } from '../nucleo/estado';
 import { LIMITE_VIEJO, MIN, reloj } from '../nucleo/tiempo';
-import { seViene, seguir, type NucleoSeguido } from '../nucleo/nucleos';
+import { paraEstado, seguir, type NucleoSeguido } from '../nucleo/nucleos';
 import { Extras } from './extras';
 import { Fuente } from './fuente';
 import { Historia } from './historia';
@@ -97,7 +97,7 @@ export class App {
   }
 
   estado(ahora: number): EstadoAhora {
-    return evaluar(this.rayos.v, ahora, this.rayos.error ?? undefined, seViene(this.nucleos(ahora)));
+    return evaluar(this.rayos.v, ahora, this.rayos.error ?? undefined, paraEstado(this.nucleos(ahora)));
   }
 
   /** El perfil corresponde a la hora de la imagen infrarroja, o a la actual si no hay imagen. -1 si no hay uno que sirva. */
@@ -141,7 +141,7 @@ export class App {
   }
 
   latido(): void {
-    void verificarHora();
+    void verificarHora().then(this.cambio);
     for (const f of this.fuentes) f.latido();
     this.extras.latido();
   }

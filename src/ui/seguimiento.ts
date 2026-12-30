@@ -1,9 +1,10 @@
 /** Lo que se puede decir, con cuidado, sobre hacia dónde va cada tormenta. */
 import { html, nothing, type TemplateResult } from 'lit-html';
 import type { App } from '../app/app';
-import type { EstadoAhora } from '../nucleo/estado';
+import { distanciaTexto, type EstadoAhora } from '../nucleo/estado';
 import { nombreRumbo } from '../nucleo/geo';
 import { SEGUIR_HASTA_KM, type NucleoSeguido } from '../nucleo/nucleos';
+import type { Ventana } from '../fuentes/rayos';
 import S from '../datos/seguimiento.json';
 import { MIN, las } from '../nucleo/tiempo';
 import { con, mayuscula, num, minuscula, procedencia, valor, type Trozo } from './piezas';
@@ -60,14 +61,26 @@ export function listaNucleos(n: NucleoSeguido[], ahora: number): TemplateResult 
       <p>${mayuscula(unir(lugares))}. No se puede seguir bien su movimiento, así que no hay hora de llegada.</p></li>` : nothing}</ul>`;
 }
 
+/** Los núcleos salen de los últimos 5 minutos y el estado de arriba mira más: que uno no diga que no hay nada cuando el otro dice que sí. */
+export function sinNucleos(v: Ventana[], lejos: number): Trozo {
+  const u = v.find((q) => q.cercano && q.cercano.km <= SEGUIR_HASTA_KM);
+  if (u) return html`En los últimos minutos no quedó ningún núcleo para seguir a menos de ${con(SEGUIR_HASTA_KM, 'km')}, pero hasta ${las(u.fin)} hubo rayos ${distanciaTexto(u.cercano!.km)}. Mirá el estado de arriba.`;
+  return html`No hay núcleos con rayos a menos de ${con(SEGUIR_HASTA_KM, 'km')}${lejos ? `, aunque sí más lejos (${lejos})` : ''}. Una tormenta también puede formarse acá mismo, sin venir de ningún lado.`;
+}
+
+/** El título compara el rayo más cercano de cada momento; el seguimiento, hacia dónde se mueve cada núcleo. */
+export const seContradicen = (e: EstadoAhora, r: NucleoSeguido[]) =>
+  e.tendencia.tendencia === 'acerca' && r.some((q) => q.llegada.tipo === 'se-aleja' || q.llegada.tipo === 'pasa-lejos') && !r.some((q) => ['encima', 'llega', 'viene'].includes(q.llegada.tipo));
+
 export function seguimiento(app: App, e: EstadoAhora, ahora: number): TemplateResult {
   const n = app.nucleos(ahora), r = relevantes(n), d = app.rayos.v;
   const lejos = n.length - n.filter((q) => q.cercaKm <= SEGUIR_HASTA_KM).length;
   return html`<div class="cab"><h2>Hacia dónde van las tormentas</h2></div>
     ${e.nivel === 'sin-dato' || !d ? html`<p class="falta">Sin un dato de rayos bueno y reciente no se pueden seguir las tormentas.</p>`
       : d.ventanas.length < 3 ? html`<p class="nota">Hacen falta los últimos 30 minutos de rayos para seguir las tormentas${app.ahorro ? '. Con el ahorro de datos se juntan de a poco' : '. Se están bajando'}.</p>`
-      : !r.length ? html`<p class="nota">No hay núcleos con rayos a menos de ${con(SEGUIR_HASTA_KM, 'km')}${lejos ? `, aunque sí más lejos (${lejos})` : ''}. Una tormenta también puede formarse acá mismo, sin venir de ningún lado.</p>`
-      : html`${listaNucleos(n, ahora)}
+      : !r.length ? html`<p class="nota">${sinNucleos(d.ventanas, lejos)}</p>`
+      : html`${seContradicen(e, relevantes(n, 99)) ? html`<p class="falta">Los rayos más cercanos están más cerca que hace un rato, aunque ningún núcleo parezca venir para acá. Guiate por el estado de arriba.</p>` : nothing}
+        ${listaNucleos(n, ahora)}
         <details><summary>Cuánto le acierta</summary><p class="nota">Se probó con los rayos reales de ${S.noches} tormentas de noviembre y diciembre de 2026, distintas de las que se usaron para ajustarlo, simulando pueblos cada 80 km. Dio un horario ${num(S.avisos)} veces: en el ${pct(S.llegaronEnLaHora)} hubo rayos a menos de 10 km dentro de la hora, y en el ${pct(S.dentroDelHorario)} llegaron en el horario dado, que en promedio abarca ${S.anchoMedioMin} minutos. La mayoría de las veces no alcanzó para seguir la tormenta: ahí los hubo el ${pct(S.sinEstimar)} de las veces. Cuando dijo que una venía pero sin horario, el ${pct(S.vienePeroSinHora)}. Y cuando dijo que se alejaban o que no venían derecho, igual los hubo el ${pct(S.seAlejaPeroLlego)} y el ${pct(S.pasaLejosPeroLlego)}.</p></details>`}
     ${d ? procedencia({ tipo: 'est', por: 'por esta página con los rayos de GOES-19', hora: d.fin, ahora }) : nothing}`;
 }

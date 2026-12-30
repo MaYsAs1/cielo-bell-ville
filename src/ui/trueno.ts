@@ -155,7 +155,7 @@ function tira(t: Trueno, ms: number, e: EstadoAhora): TemplateResult {
     <p><b>Pasaron 30 minutos desde el último trueno que marcaste.</b> Con eso solo no alcanza para salir: mirá también <a href="#estado">los rayos de arriba</a>.${juntar(segunSatelite(e))}</p>
     <button type="button" @click=${() => { t.borrarCuenta(); alBoton(); }}>Cerrar</button></div>`;
   return html`<div class="tr-tira"><i class="tr-pasa" aria-hidden="true"><i data-tr="gastado" style=${`width:${gastado(ms)}`}></i></i>
-    <p role="timer"><b data-tr="cuenta" .textContent=${relojito(ms)}></b> <span>para cumplir 30\u00a0minutos sin truenos</span></p>
+    <p role="timer"><b data-tr="cuenta" .textContent=${relojito(ms)}></b> <i aria-hidden="true">Faltan</i> <span>para cumplir 30\u00a0minutos sin truenos</span></p>
     <button type="button" aria-label=${t.porBorrar ? 'Confirmar: borrar la cuenta de 30 minutos' : 'Borrar la cuenta de 30 minutos'} @click=${() => { t.pedirBorrar(); alBoton(); }}>${t.porBorrar ? '¿Seguro?' : 'Borrar'}</button></div>`;
 }
 

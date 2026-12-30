@@ -27,6 +27,7 @@ const app = new App(() => {
   // Acá y no en pintar(): requestAnimationFrame no corre con la página en segundo plano
   const ahora = reloj.ahora();
   avisos.revisar(app.estado(ahora), ahora);
+  trueno.revisar();
   pendiente ||= requestAnimationFrame(pintar);
 });
 
@@ -56,7 +57,7 @@ function pintar(): void {
   col = colores(alturaSol(ahora, BELL_VILLE), nube);
   aplicar(col);
   const vista = mapa.vista(ahora);
-  render(html`${cartel(avisos)}<main>
+  render(html`${cartel(avisos, ahora)}<main>
     <section id="cielo" aria-label="Estado ahora">
       ${encabezado(app, e, ahora)}
       ${capas(app, corte, ahora)}

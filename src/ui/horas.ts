@@ -171,7 +171,7 @@ export function sieteDias(app: App, e: EstadoAhora, ahora: number): TemplateResu
         <span class="n">${typeof pr === 'number' ? `${num(pr)}\u00a0%` : 's/d'}<small>${typeof mm === 'number' ? (mm >= 0.1 ? `${num(mm, mm < 10 ? 1 : 0)}\u00a0mm` : '0\u00a0mm') : 's/d'}</small></span>
         <span class="n">${typeof r === 'number' ? num(r) : 's/d'}</span></li>`;
     })}</ul>
-    ${e.km30 !== null && e.km30 < 60 ? html`<p class="nota"><b>Ahora hay rayos medidos cerca.</b> Lo de hoy es un cálculo y puede no mostrar esta tormenta, o quedarse corto con la lluvia: vale más lo que se ve arriba.</p>` : nothing}
+    ${e.km30 !== null && e.km30 < 60 ? html`<p class="nota"><b>${e.cercano && e.cercano.km < 60 ? 'Ahora hay rayos medidos cerca' : 'Hubo rayos medidos cerca en la última media hora'}.</b> Lo de hoy es un cálculo y puede no mostrar esta tormenta, o quedarse corto con la lluvia: vale más lo que se ve arriba.</p>` : nothing}
     <p class="nota">Después del cuarto día tomalo como tendencia.</p>
     ${procedencia({ tipo: 'mod', por: 'por Open-Meteo', hora: p.pedido, ahora, lectura: app.pronostico, horaTexto: `pedido a ${lasHoras(p.pedido, ahora)}` })}`;
 }

@@ -326,5 +326,8 @@ export function seguir(cuadros: Cuadro[]): NucleoSeguido[] {
   });
 }
 
-/** Algún núcleo viene hacia acá, con hora de llegada o sin ella */
-export const seViene = (n: NucleoSeguido[]) => n.some((q) => q.llegada.tipo === 'llega' || q.llegada.tipo === 'viene');
+/** Lo que del seguimiento le importa al estado de arriba */
+export const paraEstado = (n: NucleoSeguido[]) => ({
+  viene: n.some((q) => q.llegada.tipo === 'llega' || q.llegada.tipo === 'viene'),
+  encima: n.some((q) => q.llegada.tipo === 'encima'),
+});

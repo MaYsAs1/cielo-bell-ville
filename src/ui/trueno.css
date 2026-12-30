@@ -20,6 +20,7 @@
 .tr-tira [role=timer] { display: flex; flex-wrap: wrap; align-items: center; gap: 0 9px }
 .tr-tira [role=timer] span { flex: 1 1 6em; max-width: 22ch; line-height: 1.2 }
 .tr-tira [role=timer] b { font-size: 1.3125rem; font-variant-numeric: tabular-nums; min-width: 2.5em }
+.tr-tira [role=timer] i { display: none; font-style: normal }
 .tr-tira button { align-self: stretch; min-height: 44px; min-width: 5.4em; padding: 0 12px; font-size: 0.9375rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px }
 .tr-tira.lista { padding: 6px 0 }
 .tr-tira.lista a { font-weight: 640 }
@@ -80,6 +81,16 @@
   .tr-tira button { min-width: 120px }
   .tr-panel { left: auto; width: 500px; border-left: 1.5px solid var(--tinta) }
   .tr-cuerpo { padding: 20px 24px 20px 24px }
+}
+/* Letra grande y poco alto: la cuenta en un renglón, así queda lugar para el cartel y la página */
+@media (max-width: 19em) and (max-height: 40em) {
+  .tr-tira { flex-wrap: nowrap; padding-top: 5px }
+  .tr-tira p { flex: 1; padding: 2px 0 2px 10px }
+  .tr-tira [role=timer] { flex-wrap: nowrap; gap: 0 .35em }
+  .tr-tira [role=timer] i { display: inline; order: -1 }
+  .tr-tira [role=timer] b { min-width: 0; font-size: 1.125rem }
+  .tr-tira [role=timer] span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+  .tr-tira button { min-width: 0; padding: 0 10px }
 }
 /* Teléfono acostado: el cronómetro al lado del botón */
 @media (max-height: 36em) { .pie:has(.tr-panel) .tr-tira { display: none } .tr-cuerpo { padding-top: 10px } .tr-crono { margin: 6px 0 8px } .tr-crono b { font-size: 3rem } .pie .tr-grande { min-height: 88px } }

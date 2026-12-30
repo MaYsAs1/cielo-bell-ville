@@ -63,6 +63,27 @@ describe('cuándo avisar', () => {
     expect(resumen(a)).toEqual([[0, 'cerca']]);
     expect(a[0]!.titulo).toBe('Hubo rayos a unos 15 km cerca de la 01:50');
   });
+  it('si vuelven apenas pasada la media hora, avisa: las ventanas se corren con cada dato', () => {
+    // Un rayo a 4 km en el minuto `s`, y otra tormenta a 6 km desde `pausa` minutos después. Un dato por minuto
+    for (const s of [5.2, 7.9]) for (const pausa of [30, 31, 32, 33, 34, 35, 40]) {
+      const rayos = [s, ...Array.from({ length: 40 }, (_, i) => s + pausa + i / 2)];
+      let mem: Memoria = { ...MEMORIA_VACIA };
+      const avisados: number[] = [];
+      for (let m = 0; m < 60; m++) {
+        const t = T0 + m * MIN;
+        const ventanas = Array.from({ length: 6 }, (_, i): Ventana => {
+          const fin = t - i * 5 * MIN, inicio = fin - 5 * MIN, hay = rayos.filter((r) => T0 + r * MIN > inicio && T0 + r * MIN <= fin);
+          const km = hay.includes(s) && hay.length === 1 ? 4 : 6;
+          return { inicio, fin, celdas: [], cobertura: 1, cercano: hay.length ? { km, rumbo: 180, punto: destino(BELL_VILLE, 180, km) } : null };
+        });
+        const r = decidir(mem, evaluar({ origen: 'crudo', fin: t, radioKm: 300, ventanas }, t), t);
+        mem = r.memoria;
+        if (r.avisos.length) avisados.push(m);
+      }
+      expect(avisados.length, `pausa ${pausa}`).toBe(2);
+      expect(avisados[1]! - (s + pausa), `pausa ${pausa}`).toBeLessThan(2);
+    }
+  });
   it('si vuelven a menos de 10 km después de media hora, avisa aunque nunca se hayan ido del todo', () => {
     expect(resumen(correr(80, (m) => (m < 5 || m >= 60 ? 6 : 20), 0))).toEqual([[0, 'encima'], [60, 'encima']]);
   });

@@ -5,7 +5,7 @@ import { mensajeDe, pedir, pedirJSON } from '../fuentes/red';
 import { evaluar, type EstadoAhora } from '../nucleo/estado';
 import { dePlano } from '../nucleo/geo';
 import { RADIO_DETECCION_KM } from '../nucleo/glm';
-import { seViene, seguir, type NucleoSeguido } from '../nucleo/nucleos';
+import { paraEstado, seguir, type NucleoSeguido } from '../nucleo/nucleos';
 import { MIN } from '../nucleo/tiempo';
 
 interface Archivo {
@@ -70,7 +70,7 @@ export class Repeticion {
     const ventanas = this.cuadro(t).rayos;
     const d: DatosRayos = { origen: 'imagen', fin: t, ventanas, radioKm: RADIO_DETECCION_KM };
     const nucleos = seguir(ventanas.map((q) => ({ t: q.fin, celdas: q.celdas })));
-    const v = { estado: evaluar(ventanas.length ? d : null, t, undefined, seViene(nucleos)), nucleos };
+    const v = { estado: evaluar(ventanas.length ? d : null, t, undefined, paraEstado(nucleos)), nucleos };
     this.memo = { t, v };
     return v;
   }

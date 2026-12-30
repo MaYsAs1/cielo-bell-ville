@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { distanciaKm, BELL_VILLE, dePlano } from '../src/nucleo/geo';
-import { evaluar } from '../src/nucleo/estado';
+import { evaluar, type EstadoAhora } from '../src/nucleo/estado';
 import { MIN } from '../src/nucleo/tiempo';
 import type { NucleoSeguido } from '../src/nucleo/nucleos';
 import { masNuevas } from '../src/ui/mapa';
-import { describirNucleo, listaNucleos } from '../src/ui/seguimiento';
+import { describirNucleo, listaNucleos, seContradicen, sinNucleos } from '../src/ui/seguimiento';
 import type { Ventana } from '../src/fuentes/rayos';
 
 const v = (fin: number, ...c: [number, number][]): Ventana => ({ inicio: fin - 5 * MIN, fin, cobertura: 1, cercano: null, celdas: c.map(([e, n]) => ({ e, n, peso: 1 })) });
@@ -60,6 +60,19 @@ describe('texto del seguimiento', () => {
     expect(texto(t - 10 * MIN)).toMatch(/^Si sigue igual, llegaría entre/);
     expect(texto(t + 5 * MIN)).toMatch(/en cualquier momento/);
     expect(texto(t + 25 * MIN)).toMatch(/ya pasó: puede estar cerca/);
+  });
+  it('sin núcleo para seguir, pero con rayos hace un rato, lo dice', () => {
+    const v = (km: number | null, k: number): Ventana => ({ inicio: -(k + 1) * 5 * MIN, fin: -k * 5 * MIN, celdas: [], cobertura: 1, cercano: km === null ? null : { km, rumbo: 200, punto: BELL_VILLE } });
+    const texto = (t: unknown) => { const q = t as { strings: string[]; values: unknown[] }; return q.strings.reduce((s, x, i) => s + String(q.values[i - 1] ?? '') + x); };
+    expect(texto(sinNucleos([v(null, 0), v(25, 1)], 1))).toMatch(/pero hasta las \d\d:\d\d hubo rayos a unos 25 km/);
+    expect(texto(sinNucleos([v(null, 0), v(180, 1)], 1))).toMatch(/No hay núcleos con rayos a menos de 130.km, aunque sí más lejos/);
+  });
+  it('si el título dice "acercándose" y los núcleos se van, se aclara', () => {
+    const e = (t: string) => ({ tendencia: { tendencia: t } }) as unknown as EstadoAhora;
+    const se: NucleoSeguido = { ...base, llegada: { tipo: 'se-aleja' } }, encima: NucleoSeguido = { ...base, llegada: { tipo: 'encima' } };
+    expect(seContradicen(e('acerca'), [se])).toBe(true);
+    expect(seContradicen(e('acerca'), [se, encima])).toBe(false);
+    expect(seContradicen(e('aleja'), [se])).toBe(false);
   });
   it('de varios núcleos encima se dice uno solo', () => {
     const encima: NucleoSeguido = { ...base, cercaKm: 4, llegada: { tipo: 'encima' } };

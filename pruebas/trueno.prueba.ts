@@ -122,6 +122,48 @@ describe('cuenta de 30 minutos', () => {
       Object.assign(reloj, new Reloj());
     }
   });
+  it('corregir un teléfono atrasado no da la cuenta por cumplida, tampoco hasta que contesta el servidor', () => {
+    for (const quien of ['servidor', 'satélite'] as const) {
+      Object.assign(reloj, new Reloj());
+      const real0 = Date.now() + 60 * MIN, p0 = performance.now(), real = () => real0 + performance.now() - p0;
+      quien === 'servidor' ? reloj.fijar(real()) : reloj.ajustar(real() - 20_000, true);
+      const t = crear(); // atrasa 60
+      t.oi(performance.now());
+      vi.advanceTimersByTime(5 * MIN);
+      corregir(60);
+      vi.advanceTimersByTime(2000);
+      expect(t.restante()! / MIN, quien).toBeCloseTo(25, 0);
+      expect(t.anuncio).not.toMatch(/Pasaron 30/);
+      quien === 'servidor' ? reloj.fijar(real()) : reloj.ajustar(real() - 20_000, true);
+      expect(Math.abs(t.restante()! / MIN - 25), quien).toBeLessThan(quien === 'servidor' ? 0.1 : 0.6);
+      vi.advanceTimersByTime(26 * MIN);
+      expect(t.anuncio).toMatch(/Pasaron 30/);
+      t.borrarCuenta();
+    }
+  });
+  it('si lo corrigen con la página cerrada, al abrir no dice que ya pasaron; y si parecía cumplida, sigue', () => {
+    const real0 = Date.now() + 60 * MIN, p0 = performance.now(), real = () => real0 + performance.now() - p0;
+    reloj.fijar(real());
+    crear().oi(performance.now());
+    vi.advanceTimersByTime(5 * MIN);
+    corregir(60);
+    Object.assign(reloj, new Reloj());
+    const t = crear();
+    expect(t.restante()! / MIN).toBeGreaterThan(24.9);
+    reloj.fijar(real());
+    t.revisar();
+    expect(t.restante()! / MIN).toBeCloseTo(25, 1);
+    // Una marca vieja sin atraso anotado: parece cumplida hasta que contesta el servidor
+    localStorage.setItem('ultimo-trueno', JSON.stringify({ pared: Date.now() - 60 * MIN, real: real() - 5 * MIN }));
+    Object.assign(reloj, new Reloj());
+    const u = crear();
+    expect(u.restante()).toBe(0);
+    reloj.fijar(real());
+    u.revisar();
+    expect(u.restante()! / MIN).toBeCloseTo(25, 1);
+    vi.advanceTimersByTime(25.1 * MIN);
+    expect(u.anuncio).toMatch(/Pasaron 30/);
+  });
   it('con el teléfono dormido el tiempo pasa igual', () => {
     reloj.fijar(Date.now());
     const t = crear();
