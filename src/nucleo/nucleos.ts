@@ -1,0 +1,288 @@
+/**
+ * Seguimiento de tormentas: agrupa la actividad eléctrica en núcleos y estima su movimiento.
+ *
+ * El movimiento sale de dos métodos independientes:
+ *   1. correlación: cuánto hay que correr el campo de hace 10, 15 y 20 min para que calce con el actual;
+ *   2. centroides: recta ajustada a las posiciones del mismo núcleo en imágenes sucesivas.
+ * Solo si los dos coinciden el seguimiento se considera confiable y se da hora de llegada.
+ */
+
+export interface Celda {
+  /** km al este y al norte de Bell Ville */
+  e: number;
+  n: number;
+  peso: number;
+}
+
+export interface Cuadro {
+  t: number;
+  celdas: Celda[];
+}
+
+export interface Nucleo {
+  celdas: Celda[];
+  e: number;
+  n: number;
+  peso: number;
+  /** Distancia de Bell Ville a la celda más cercana, km */
+  cercaKm: number;
+}
+
+export interface Movimiento {
+  /** km/h hacia el este y hacia el norte */
+  ve: number;
+  vn: number;
+  kmh: number;
+  /** Rumbo HACIA el que va, grados */
+  hacia: number;
+  /** Incertidumbre de la velocidad vectorial, km/h */
+  sigma: number;
+}
+
+export type Llegada =
+  | { tipo: 'encima' }
+  | { tipo: 'llega'; desde: number; hasta: number; central: number }
+  | { tipo: 'pasa-lejos'; minimaKm: number }
+  | { tipo: 'se-aleja' }
+  | { tipo: 'sin-estimar'; motivo: string };
+
+export interface NucleoSeguido extends Nucleo {
+  movimiento: Movimiento | null;
+  confiable: boolean;
+  llegada: Llegada;
+}
+
+/** Se considera que una tormenta "llega" cuando su borde está a esta distancia. */
+export const RADIO_LLEGADA_KM = 10;
+/** Más allá de esto no se da hora: las tormentas nacen y mueren antes. */
+export const HORIZONTE_MIN = 60;
+
+const UNION_KM = 9;
+
+export function agrupar(celdas: Celda[], unionKm = UNION_KM, minimo = 3): Nucleo[] {
+  const caja = new Map<string, number[]>();
+  const clave = (e: number, n: number) => `${Math.floor(e / unionKm)},${Math.floor(n / unionKm)}`;
+  celdas.forEach((c, i) => {
+    const k = clave(c.e, c.n);
+    (caja.get(k) ?? caja.set(k, []).get(k)!).push(i);
+  });
+  const visto = new Uint8Array(celdas.length);
+  const out: Nucleo[] = [];
+  for (let i = 0; i < celdas.length; i++) {
+    if (visto[i]) continue;
+    visto[i] = 1;
+    const pila = [i];
+    const grupo: Celda[] = [];
+    while (pila.length) {
+      const c = celdas[pila.pop()!]!;
+      grupo.push(c);
+      const ce = Math.floor(c.e / unionKm);
+      const cn = Math.floor(c.n / unionKm);
+      for (let a = -1; a <= 1; a++)
+        for (let b = -1; b <= 1; b++)
+          for (const j of caja.get(`${ce + a},${cn + b}`) ?? []) {
+            if (visto[j]) continue;
+            const d = celdas[j]!;
+            if (Math.hypot(d.e - c.e, d.n - c.n) <= unionKm) {
+              visto[j] = 1;
+              pila.push(j);
+            }
+          }
+    }
+    if (grupo.length >= minimo) out.push(resumir(grupo));
+  }
+  return out.sort((a, b) => a.cercaKm - b.cercaKm);
+}
+
+function resumir(celdas: Celda[]): Nucleo {
+  let peso = 0, e = 0, n = 0, cerca = Infinity;
+  for (const c of celdas) {
+    peso += c.peso;
+    e += c.e * c.peso;
+    n += c.n * c.peso;
+    cerca = Math.min(cerca, Math.hypot(c.e, c.n));
+  }
+  return { celdas, e: e / peso, n: n / peso, peso, cercaKm: cerca };
+}
+
+/* ---- Correlación ---- */
+
+const PASO = 4;
+const MEDIO = 70; // celdas a cada lado: ±280 km
+const LADO = 2 * MEDIO + 1;
+
+function rejilla(celdas: Celda[]): Float32Array {
+  const g = new Float32Array(LADO * LADO);
+  for (const c of celdas) {
+    const i = Math.round(c.e / PASO) + MEDIO;
+    const j = Math.round(c.n / PASO) + MEDIO;
+    // Raíz: que una celda muy activa no domine toda la correlación
+    if (i > 0 && j > 0 && i < LADO - 1 && j < LADO - 1) g[j * LADO + i]! += Math.sqrt(c.peso);
+  }
+  const s = new Float32Array(g.length);
+  for (let j = 1; j < LADO - 1; j++)
+    for (let i = 1; i < LADO - 1; i++) {
+      let v = 0;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) v += g[(j + b) * LADO + i + a]! * (a && b ? 1 : a || b ? 2 : 4);
+      s[j * LADO + i] = v / 16;
+    }
+  return s;
+}
+
+/** Desplazamiento (km) que lleva `antes` a `ahora` dentro de la ventana del núcleo. */
+function correr(ahora: Float32Array, antes: Float32Array, nuc: Nucleo, maxKm: number): { e: number; n: number; r: number } | null {
+  let i0 = LADO, i1 = 0, j0 = LADO, j1 = 0;
+  for (const c of nuc.celdas) {
+    const i = Math.round(c.e / PASO) + MEDIO;
+    const j = Math.round(c.n / PASO) + MEDIO;
+    i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j);
+  }
+  const m = 3;
+  i0 = Math.max(0, i0 - m); j0 = Math.max(0, j0 - m); i1 = Math.min(LADO - 1, i1 + m); j1 = Math.min(LADO - 1, j1 + m);
+  const D = Math.ceil(maxKm / PASO);
+  const ancho = 2 * D + 1;
+  const R = new Float32Array(ancho * ancho).fill(-1);
+  let mejor = -1, mi = 0, mj = 0;
+  for (let dj = -D; dj <= D; dj++)
+    for (let di = -D; di <= D; di++) {
+      if (Math.hypot(di, dj) * PASO > maxKm) continue;
+      let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, k = 0;
+      for (let j = j0; j <= j1; j++)
+        for (let i = i0; i <= i1; i++) {
+          const ii = i - di, jj = j - dj;
+          const a = ahora[j * LADO + i]!;
+          const b = ii >= 0 && jj >= 0 && ii < LADO && jj < LADO ? antes[jj * LADO + ii]! : 0;
+          sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b; k++;
+        }
+      const va = saa - (sa * sa) / k;
+      const vb = sbb - (sb * sb) / k;
+      if (va <= 0 || vb <= 0) continue;
+      const r = (sab - (sa * sb) / k) / Math.sqrt(va * vb);
+      R[(dj + D) * ancho + di + D] = r;
+      if (r > mejor) { mejor = r; mi = di; mj = dj; }
+    }
+  if (mejor < 0) return null;
+  // Un máximo pegado al borde de búsqueda no es un máximo
+  if (Math.hypot(mi, mj) * PASO > maxKm - PASO) return null;
+  const v = (a: number, b: number) => R[(b + D) * ancho + a + D]!;
+  const fino = (m1: number, c: number, p1: number) => {
+    const q = m1 - 2 * c + p1;
+    return q < 0 && m1 > -1 && p1 > -1 ? Math.max(-0.5, Math.min(0.5, (0.5 * (m1 - p1)) / q)) : 0;
+  };
+  return {
+    e: (mi + fino(v(mi - 1, mj), mejor, v(mi + 1, mj))) * PASO,
+    n: (mj + fino(v(mi, mj - 1), mejor, v(mi, mj + 1))) * PASO,
+    r: mejor,
+  };
+}
+
+const VEL_MAX = 110; // km/h
+const mov = (ve: number, vn: number, sigma: number): Movimiento => ({
+  ve, vn, kmh: Math.hypot(ve, vn), hacia: ((Math.atan2(ve, vn) * 180) / Math.PI + 360) % 360, sigma,
+});
+
+/* ---- Centroides ---- */
+
+function porCentroides(actual: Nucleo, historia: { t: number; nucleos: Nucleo[] }[], guia: { ve: number; vn: number }): Movimiento | null {
+  const pts = [{ t: 0, e: actual.e, n: actual.n }];
+  let ref = actual;
+  const t0 = historia[0]!.t;
+  for (const h of historia.slice(1)) {
+    const dt = (h.t - t0) / 3_600_000;
+    const pasoH = (h.t - (t0 + pts.at(-1)!.t * 3_600_000)) / 3_600_000;
+    const pe = pts.at(-1)!.e + guia.ve * pasoH;
+    const pn = pts.at(-1)!.n + guia.vn * pasoH;
+    let mejor: Nucleo | null = null, md = 18;
+    for (const c of h.nucleos) {
+      const d = Math.hypot(c.e - pe, c.n - pn);
+      // Una fusión o separación cambia el tamaño de golpe y mueve el centroide sin que nada se mueva
+      const razon = c.celdas.length / ref.celdas.length;
+      if (d < md && razon > 0.5 && razon < 2) { md = d; mejor = c; }
+    }
+    if (!mejor) break;
+    pts.push({ t: dt, e: mejor.e, n: mejor.n });
+    ref = mejor;
+  }
+  if (pts.length < 4) return null;
+  const k = pts.length;
+  const mt = pts.reduce((s, p) => s + p.t, 0) / k;
+  const me = pts.reduce((s, p) => s + p.e, 0) / k;
+  const mn = pts.reduce((s, p) => s + p.n, 0) / k;
+  const stt = pts.reduce((s, p) => s + (p.t - mt) ** 2, 0);
+  const ve = pts.reduce((s, p) => s + (p.t - mt) * (p.e - me), 0) / stt;
+  const vn = pts.reduce((s, p) => s + (p.t - mt) * (p.n - mn), 0) / stt;
+  const res = Math.sqrt(pts.reduce((s, p) => s + (p.e - me - ve * (p.t - mt)) ** 2 + (p.n - mn - vn * (p.t - mt)) ** 2, 0) / Math.max(1, 2 * k - 4));
+  return mov(ve, vn, res / Math.sqrt(stt));
+}
+
+/* ---- Llegada ---- */
+
+function minutosHasta(nuc: Nucleo, ve: number, vn: number): { min: number | null; minimaKm: number } {
+  let primero: number | null = null, minima = Infinity;
+  const v2 = ve * ve + vn * vn;
+  for (const c of nuc.celdas) {
+    const b = c.e * ve + c.n * vn;
+    const c0 = c.e * c.e + c.n * c.n;
+    const tCerca = v2 > 0 ? Math.min(HORIZONTE_MIN / 60, Math.max(0, -b / v2)) : 0;
+    minima = Math.min(minima, Math.hypot(c.e + ve * tCerca, c.n + vn * tCerca));
+    const disc = b * b - v2 * (c0 - RADIO_LLEGADA_KM ** 2);
+    if (disc < 0 || v2 === 0) continue;
+    const t = (-b - Math.sqrt(disc)) / v2;
+    if (t >= 0 && (primero === null || t * 60 < primero)) primero = t * 60;
+  }
+  return { min: primero !== null && primero <= HORIZONTE_MIN ? primero : null, minimaKm: minima };
+}
+
+export function estimarLlegada(nuc: Nucleo, m: Movimiento | null, confiable: boolean, t: number): Llegada {
+  if (nuc.cercaKm <= RADIO_LLEGADA_KM) return { tipo: 'encima' };
+  if (!m || !confiable) return { tipo: 'sin-estimar', motivo: 'El seguimiento de este núcleo es dudoso.' };
+  // Se prueba la velocidad central y ocho variantes dentro del margen de error
+  const pruebas = [{ min: minutosHasta(nuc, m.ve, m.vn), centro: true }];
+  for (let a = 0; a < 8; a++) {
+    const r = (a * Math.PI) / 4;
+    pruebas.push({ min: minutosHasta(nuc, m.ve + m.sigma * Math.cos(r), m.vn + m.sigma * Math.sin(r)), centro: false });
+  }
+  const llegan = pruebas.filter((p) => p.min.min !== null).map((p) => p.min.min!);
+  const central = pruebas[0]!.min.min;
+  if (central !== null && llegan.length >= 7) {
+    // La detección tiene 5 min de acumulación: el margen nunca es menor
+    const desde = Math.max(0, Math.min(...llegan) - 5);
+    const hasta = Math.max(...llegan) + 5;
+    if (hasta - desde > 45) return { tipo: 'sin-estimar', motivo: 'Podría llegar, pero el margen de error es demasiado grande para dar una hora.' };
+    return { tipo: 'llega', desde: t + desde * 60_000, hasta: t + hasta * 60_000, central: t + central * 60_000 };
+  }
+  if (llegan.length) return { tipo: 'sin-estimar', motivo: 'Podría pasar cerca, pero no se puede asegurar que llegue.' };
+  const acerca = nuc.celdas.reduce((s, c) => s + (c.e * m.ve + c.n * m.vn) * c.peso, 0) < 0;
+  return acerca ? { tipo: 'pasa-lejos', minimaKm: pruebas[0]!.min.minimaKm } : { tipo: 'se-aleja' };
+}
+
+/** `cuadros` del más nuevo al más viejo. */
+export function seguir(cuadros: Cuadro[]): NucleoSeguido[] {
+  const actual = cuadros[0];
+  if (!actual) return [];
+  const historia = cuadros.map((c) => ({ t: c.t, nucleos: agrupar(c.celdas) }));
+  const campos = cuadros.map((c) => rejilla(c.celdas));
+  return historia[0]!.nucleos.map((nuc) => {
+    const vs: { ve: number; vn: number; r: number }[] = [];
+    for (let k = 1; k < cuadros.length; k++) {
+      const dtH = (actual.t - cuadros[k]!.t) / 3_600_000;
+      if (dtH < 9 / 60 || dtH > 21 / 60) continue;
+      const d = correr(campos[0]!, campos[k]!, nuc, VEL_MAX * dtH);
+      if (d && d.r > 0.45) vs.push({ ve: d.e / dtH, vn: d.n / dtH, r: d.r });
+    }
+    let movimiento: Movimiento | null = null;
+    let confiable = false;
+    if (vs.length >= 2) {
+      const sr = vs.reduce((s, v) => s + v.r, 0);
+      const ve = vs.reduce((s, v) => s + v.ve * v.r, 0) / sr;
+      const vn = vs.reduce((s, v) => s + v.vn * v.r, 0) / sr;
+      const disp = Math.sqrt(vs.reduce((s, v) => s + (v.ve - ve) ** 2 + (v.vn - vn) ** 2, 0) / vs.length);
+      const cen = porCentroides(nuc, historia, { ve, vn });
+      const desacuerdo = cen ? Math.hypot(cen.ve - ve, cen.vn - vn) : Infinity;
+      const f = cen ? 0.65 : 1;
+      movimiento = mov(f * ve + (1 - f) * (cen?.ve ?? 0), f * vn + (1 - f) * (cen?.vn ?? 0), Math.max(8, disp, cen ? desacuerdo / 2 : 15));
+      confiable = vs.length >= 2 && !!cen && desacuerdo < 22 && disp < 18 && movimiento.kmh > 8;
+    }
+    return { ...nuc, movimiento, confiable, llegada: estimarLlegada(nuc, movimiento, confiable, actual.t) };
+  });
+}
