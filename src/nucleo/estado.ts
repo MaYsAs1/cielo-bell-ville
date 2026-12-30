@@ -166,7 +166,7 @@ export function evaluar(d: DatosRayos | null, ahora: number, motivo?: string, se
   }
 
   const km = cercano.km;
-  const medida = tendenciaSegura(d.ventanas), contradice = seg.viene && medida.tendencia === 'aleja';
+  const medida = tendenciaSegura(d.ventanas), contradice = (seg.viene || seg.encima) && medida.tendencia === 'aleja';
   const t: ResultadoTendencia = contradice ? { ...medida, tendencia: 'estable' } : medida;
   const cola = km < 10 ? '' : t.tendencia === 'acerca' ? ', acercándose' : t.tendencia === 'aleja' ? ', alejándose' : '';
   const titulo = km < 5 ? 'Rayos sobre Bell Ville' : km < 10 ? 'Rayos a menos de 10 km' : `Rayos ${lugar(cercano)}${cola}`;
@@ -192,7 +192,7 @@ export function evaluar(d: DatosRayos | null, ahora: number, motivo?: string, se
     consejo: porPasado ? `Hubo rayos ${distanciaTexto(peor!.c.km)} cerca de ${las(peor!.fin)}. ${nivel === 'alto' ? 'Quedate bajo techo.' : consejo[nivel as 'atencion']}` : consejo[nivel as Exclude<Nivel, 'sin-dato'>],
     detalle: notas(
       !porPasado && peor && peor.c.km < km - 8 && `El más cercano en 30 minutos fue ${distanciaTexto(peor.c.km)}, cerca de ${las(peor.fin)}.`,
-      contradice && 'El rayo más cercano está más lejos que antes, pero hay un núcleo que viene hacia acá.',
+      contradice && `El rayo más cercano está más lejos que antes, pero hay un núcleo ${seg.encima ? 'muy cerca' : 'que viene hacia acá'}.`,
       t.tendencia === 'aleja' && 'Que se aleje no quiere decir que ya puedas salir: pueden formarse otros núcleos.',
       (provisorio || sinConfirmar) && hueco, parcial, atraso),
   };

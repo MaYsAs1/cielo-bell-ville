@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Reloj, reloj } from '../src/nucleo/tiempo';
 import { Avisos, MEMORIA_VACIA, decidir, type Aviso, type Memoria } from '../src/app/avisos';
 import type { DatosRayos, Ventana } from '../src/fuentes/rayos';
 import { evaluar } from '../src/nucleo/estado';
@@ -131,6 +132,27 @@ describe('sin datos', () => {
   it('si se corta de nuevo, avisa de nuevo', () => {
     expect(resumen(correr(200, (m) => (m === 0 || m === 90 ? null : undefined)))).toEqual([[11, 'sin-dato'], [101, 'sin-dato']]);
   });
+});
+
+it('al despertar un teléfono atrasado no dice que se quedó sin datos: todavía no los pidió', async () => {
+  vi.stubGlobal('document', { addEventListener: () => {}, hidden: false });
+  vi.stubGlobal('window', {});
+  vi.useFakeTimers({ now: T0 - 60 * MIN, toFake: ['Date', 'performance'] });
+  try {
+    Object.assign(reloj, new Reloj());
+    reloj.fijar(T0);
+    const a = new Avisos(() => {});
+    await a.prender(true);
+    const lejos = (fin: number) => evaluar({ origen: 'crudo', fin, radioKm: 300, ventanas: Array.from({ length: 6 }, (_, i): Ventana => ({ inicio: fin - (i + 1) * 5 * MIN, fin: fin - i * 5 * MIN, celdas: [], cobertura: 1, cercano: null })) }, reloj.ahora());
+    a.revisar(lejos(T0), reloj.ahora());
+    vi.setSystemTime(Date.now() + 40 * MIN);
+    a.revisar(lejos(T0), reloj.ahora());
+    expect(a.visibles).toEqual([]);
+    // Si pasado el minuto y medio sigue sin haber dato, sí
+    vi.advanceTimersByTime(2 * MIN);
+    a.revisar(lejos(T0), reloj.ahora());
+    expect(a.visibles.map((q) => q.tipo)).toEqual(['sin-dato']);
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); Object.assign(reloj, new Reloj()); }
 });
 
 describe('el cartel', () => {

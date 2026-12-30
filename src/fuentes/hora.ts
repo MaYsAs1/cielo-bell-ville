@@ -22,7 +22,7 @@ export function verificarHora(): Promise<void> {
   reloj.ahora();
   if (enCurso) return enCurso;
   const c = performance.now();
-  if (c < proxima && !(reloj.salto && c > proxima - CADA + 20_000)) return Promise.resolve();
+  if (c < proxima && !((reloj.salto || reloj.retrocedio) && c > proxima - CADA + 20_000)) return Promise.resolve();
   proxima = c + CADA;
   return (enCurso = preguntar().finally(() => { enCurso = null; }));
 }

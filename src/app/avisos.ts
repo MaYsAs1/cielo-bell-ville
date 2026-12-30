@@ -138,7 +138,7 @@ export class Avisos {
   revisar(e: EstadoAhora, ahora: number): void {
     if (!this.prendido) return;
     const c = reloj.instante();
-    if (this.ultimaRevision === null || reloj.pasaron(this.ultimaRevision) > DORMIDA_MS) this.desperto = c;
+    if (this.ultimaRevision === null || reloj.pasaron(this.ultimaRevision, true) > DORMIDA_MS) this.desperto = c;
     this.ultimaRevision = c;
     const antes = JSON.stringify(this.memoria);
     const { memoria, avisos } = decidir(this.memoria, e, ahora, reloj.pasaron(this.desperto) < GRACIA_MS);

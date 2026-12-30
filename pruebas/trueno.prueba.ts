@@ -95,6 +95,7 @@ describe('cuenta de 30 minutos', () => {
   });
 
   it('sobrevive a recargar la página', () => {
+    reloj.fijar(Date.now());
     crear().oi(performance.now());
     vi.advanceTimersByTime(12 * MIN);
     const t = crear();
@@ -154,7 +155,7 @@ describe('cuenta de 30 minutos', () => {
     t.revisar();
     expect(t.restante()! / MIN).toBeCloseTo(25, 1);
     // Una marca vieja sin atraso anotado: parece cumplida hasta que contesta el servidor
-    localStorage.setItem('ultimo-trueno', JSON.stringify({ pared: Date.now() - 60 * MIN, real: real() - 5 * MIN }));
+    localStorage.setItem('ultimo-trueno', JSON.stringify({ pared: Date.now() - 60 * MIN, real: real() - 5 * MIN, atraso: 0 }));
     Object.assign(reloj, new Reloj());
     const u = crear();
     expect(u.restante()).toBe(0);
@@ -169,9 +170,40 @@ describe('cuenta de 30 minutos', () => {
     const t = crear();
     t.oi(performance.now());
     corregir(20); // el cronómetro se frenó 20 min
-    expect(t.restante()).toBe(10 * MIN);
+    // Unos segundos espera a que alguien diga si durmió; sin señal, lo da por dormido
+    expect(t.restante()).toBe(30 * MIN);
+    vi.advanceTimersByTime(6000);
+    expect(t.restante()).toBe(10 * MIN - 6000);
     reloj.fijar(Date.now());
-    expect(t.restante()).toBe(10 * MIN);
+    expect(t.restante()).toBe(10 * MIN - 6000);
+  });
+  it('sin haber podido comprobar la hora, un salto no se cuenta: pudo ser una corrección', () => {
+    const t = crear(); // sin conexión: nadie dijo si anda bien
+    t.oi(performance.now());
+    vi.advanceTimersByTime(5 * MIN);
+    corregir(60);
+    vi.advanceTimersByTime(MIN);
+    expect(t.restante()! / MIN).toBeCloseTo(24, 1);
+    reloj.fijar(Date.now());
+    vi.advanceTimersByTime(MIN);
+    expect(t.restante()! / MIN).toBeCloseTo(23, 1);
+    expect(t.anuncio).not.toMatch(/Pasaron 30/);
+    vi.advanceTimersByTime(23.1 * MIN);
+    expect(t.anuncio).toMatch(/Pasaron 30/);
+  });
+  it('si adelantan un teléfono en hora, el servidor lo aclara antes de que se dé por cumplida', () => {
+    const real0 = Date.now(), p0 = performance.now(), real = () => real0 + performance.now() - p0;
+    reloj.fijar(real());
+    const t = crear();
+    t.oi(performance.now());
+    vi.advanceTimersByTime(5 * MIN);
+    corregir(60);
+    vi.advanceTimersByTime(3000);
+    expect(t.anuncio).not.toMatch(/Pasaron 30/);
+    reloj.fijar(real());
+    vi.advanceTimersByTime(MIN);
+    expect(t.restante()! / MIN).toBeCloseTo(24, 0);
+    expect(t.anuncio).not.toMatch(/Pasaron 30/);
   });
   it('sin servidor, una marca que quedó en el futuro cuenta desde que se abrió la página', () => {
     crear().oi(performance.now());

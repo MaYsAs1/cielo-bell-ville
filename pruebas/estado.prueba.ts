@@ -71,6 +71,11 @@ describe('lo que encontró la segunda revisión', () => {
     const e = evaluar(datos([10.2, 14, 20, 25, 30, 35]), AHORA, undefined, { viene: false, encima: true });
     expect([e.titulo, e.nivel, e.consejo]).toEqual(['Rayos a unos 10 km al sur, acercándose', 'peligro', 'Quedate adentro, lejos de ventanas, enchufes y cañerías.']);
   });
+  it('con un núcleo encima tampoco dice "alejándose"', () => {
+    const e = evaluar(datos([25, 22, 18, 15, 12, 10]), AHORA, undefined, { viene: false, encima: true });
+    expect([e.titulo, e.nivel]).toEqual(['Rayos a unos 20 km al sur', 'peligro']);
+    expect(e.detalle.join(' ')).toMatch(/hay un núcleo muy cerca/);
+  });
   it('con rayos lejos y un dato de hace un rato, o con huecos, no dice "riesgo bajo"', () => {
     const lejos = [200, 210, 220, 205, 215, 212];
     expect(evaluar(datos(lejos), AHORA).nombreNivel).toBe('Riesgo bajo');

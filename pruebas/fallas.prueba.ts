@@ -107,19 +107,21 @@ describe('relojes', () => {
       let semilla = 7;
       const azar = () => (semilla = (semilla * 16807) % 2147483647) / 2147483647;
       let dudas = 0;
-      for (let n = 0; n < 400; n++) {
+      for (let n = 0; n < 1500; n++) {
         let verdad = T;                                    // hora verdadera
         const r = telefono(azar() < 0.5 ? 0 : Math.round(azar() * 180 - 90));
         const marcas: { v: number; i: number }[] = [];
         const hora = () => verdad;
-        if (azar() < 0.7) r.fijar(hora()); else r.ajustar(hora() - 20_000, true);
-        // Sin saber nunca si anda bien, un teléfono adelantado no se puede descubrir: solo se prueba con servidor al final
+        // Quién dice la hora al empezar: el servidor, el dato directo, la imagen (que llega tarde) o nadie
+        const quien = azar();
+        if (quien < 0.4) r.fijar(hora()); else if (quien < 0.65) r.ajustar(hora() - 20_000, true); else if (quien < 0.8) r.ajustar(hora() - 25 * MIN);
         for (let k = 0; k < 8; k++) {
           const que = azar(), min = 1 + Math.floor(azar() * 40);
           if (que < 0.35) { pasa(min); verdad += min * MIN; }
           else if (que < 0.6) { verdad += min * MIN; vi.setSystemTime(Date.now() + min * MIN); }   // durmió: el cronómetro no avanzó
           else if (que < 0.75) vi.setSystemTime(verdad);                                           // le corrigieron la hora
-          else if (que < 0.9) r.fijar(hora());
+          else if (que < 0.82) r.fijar(hora());
+          else if (que < 0.9) r.ajustar(hora() - 20_000, true);
           else marcas.push({ v: verdad, i: r.instante() });
           for (const m of marcas) {
             const mal = r.pasaron(m.i) - (verdad - m.v);

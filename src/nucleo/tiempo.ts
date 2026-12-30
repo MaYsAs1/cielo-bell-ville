@@ -16,54 +16,60 @@ const brecha = () => Date.now() - performance.now();
  * Reloj de la página. Si el del teléfono atrasa, un dato viejo parecería recién llegado. Se corrige con dos testigos:
  * el servidor de la página, que manda la hora, y el satélite, que no puede haber visto el futuro.
  */
-interface Siesta { en: number; ms: number }
+/** Lo que puede tardar el servidor en contestar qué hora es, con margen, ms */
+const ESPERAR_TESTIGO = 5000;
+/** Un salto para adelante: cuándo se notó, en performance.now(); de cuánto fue; y cuánto de eso fue tiempo dormido, ms */
+interface Siesta { en: number; salto: number; ms: number }
 
 export class Reloj {
   /** Lo que hay que sumarle al teléfono, ms: positivo si atrasa, negativo si adelanta, 0 si anda bien */
   desfase = 0;
-  /** true si lo confirmó el servidor y desde entonces la hora del teléfono no saltó */
-  confirmado = false;
   /** true si la hora saltó para adelante y todavía no se sabe por qué: el teléfono durmió, o la corrigieron */
   salto = false;
+  /** true si la hora saltó para atrás y nadie la confirmó desde entonces */
+  retrocedio = false;
+  /** Quién dijo cuánto atrasa el teléfono, si nada cambió desde entonces. La imagen no alcanza: llega tarde */
+  private testigo: 'nadie' | 'satelite' | 'servidor' = 'nadie';
   private base = brecha();
-  /** Lo que durmió el teléfono: cuándo se notó, en performance.now(), y cuánto, ms */
   private siestas: Siesta[] = [];
-  /** Las que todavía pueden ser una corrección de la hora: desde este lugar de la lista */
+  /** Los saltos en duda: desde este lugar de la lista */
   private enDuda = 0;
   /** Diferencia medida con el servidor, sin redondear */
   private medida = 0;
-  /** Lo que atrasaba antes de los saltos en duda, y con cuánto error se sabe */
+  /** Lo que atrasaba antes de los saltos en duda, y con cuánto error se sabe; null = no se sabía */
   private previa: { ms: number; error: number } | null = null;
   /** El dato más nuevo que se vio */
   private visto = 0;
+
+  /** true si lo confirmó el servidor y desde entonces la hora del teléfono no saltó */
+  get confirmado(): boolean {
+    return this.testigo === 'servidor';
+  }
+  /** Lo que atrasa el teléfono, ms, o null si no hubo con qué comprobarlo */
+  get atraso(): number | null {
+    return this.testigo === 'nadie' ? null : this.desfase;
+  }
 
   private mirar(): void {
     const d = brecha() - this.base;
     if (Math.abs(d) < 1000) return;
     this.base += d;
     if (d < 0) {
-      // Para atrás solo va si alguien lo corrió: la hora verdadera siguió igual
+      // Para atrás solo va si alguien lo corrió: la hora verdadera siguió igual. Pero si además durmió, se ve un solo salto: hay que volver a preguntar
       this.desfase -= d;
       this.medida -= d;
       if (this.previa) this.previa.ms -= d;
+      this.testigo = 'nadie';
+      this.retrocedio = true;
       return;
     }
-    if (!this.salto) this.enDuda = this.siestas.length;
-    this.previa ??= this.confirmado ? { ms: this.medida, error: 3000 } : this.desfase ? { ms: this.desfase, error: TOLERANCIA } : null;
-    this.siestas.push({ en: performance.now(), ms: d });
-    this.confirmado = false;
-    this.salto = true;
-  }
-
-  /** De los saltos en duda, `ms` fueron una corrección. Se sacan de los más nuevos: así, a lo sumo, parece que pasó menos tiempo. */
-  private sinCorreccion(ms: number): Siesta[] {
-    const v = this.siestas.map((q) => ({ ...q }));
-    for (let i = v.length - 1; i >= this.enDuda && ms > 0; i--) {
-      const x = Math.min(ms, v[i]!.ms);
-      v[i]!.ms -= x;
-      ms -= x;
+    if (!this.salto) {
+      this.enDuda = this.siestas.length;
+      this.previa = this.testigo === 'servidor' ? { ms: this.medida, error: 3000 } : this.testigo === 'satelite' ? { ms: this.desfase, error: TOLERANCIA } : null;
     }
-    return v;
+    this.siestas.push({ en: performance.now(), salto: d, ms: 0 });
+    this.testigo = 'nadie';
+    this.salto = true;
   }
 
   ahora(): number {
@@ -79,21 +85,36 @@ export class Reloj {
   }
 
   /**
-   * Tiempo desde un `instante`, ms. Cuenta lo que durmió el teléfono y no salta si le corrigen la hora. Si atrasaba y
-   * saltó para adelante, hasta saber cuál de las dos cosas fue supone que lo corrigieron: que parezca que pasó menos.
+   * Tiempo desde un `instante`, ms. No salta si le corrigen la hora al teléfono. Un salto se suma recién cuando se sabe
+   * que durmió: mientras tanto parece que pasó menos. Salvo que antes anduviera bien de hora: a un teléfono en hora nadie
+   * lo adelanta, así que si en unos segundos no contesta nadie, por ejemplo sin señal, se da por dormido.
+   * @param todo true para sumar también los saltos en duda
    */
-  pasaron(desde: number): number {
+  pasaron(desde: number, todo = false): number {
     this.mirar();
-    const v = this.salto && this.previa && this.previa.ms > TOLERANCIA ? this.sinCorreccion(this.previa.ms) : this.siestas;
-    return performance.now() - desde + v.reduce((s, q) => s + (q.en >= desde ? q.ms : 0), 0);
+    const enHora = this.previa !== null && Math.abs(this.previa.ms) <= TOLERANCIA;
+    const sumar = todo || (enHora && performance.now() - (this.siestas.at(-1)?.en ?? 0) > ESPERAR_TESTIGO);
+    return performance.now() - desde + this.siestas.reduce((s, q, i) =>
+      s + (q.en < desde ? 0 : todo || (this.salto && i >= this.enDuda && sumar) ? q.salto : q.ms), 0);
   }
 
-  /** Ya se sabe cuánto atrasa: lo que cambió en los saltos en duda fue una corrección, no tiempo dormido. */
+  /**
+   * Ya se sabe cuánto atrasa. Si antes de los saltos en duda atrasaba lo mismo, durmió; lo que cambió fue una corrección.
+   * Se descuenta de los saltos más nuevos: así, a lo sumo, parece que pasó menos tiempo.
+   */
   private aclarar(atraso: number): void {
-    if (this.previa && this.previa.ms - atraso > this.previa.error) this.siestas = this.sinCorreccion(this.previa.ms - atraso);
+    if (this.salto && this.previa) {
+      const cambio = this.previa.ms - atraso;
+      let corregido = cambio > this.previa.error ? cambio : cambio < -this.previa.error ? Infinity : 0;
+      for (let i = this.siestas.length - 1; i >= this.enDuda; i--) {
+        const q = this.siestas[i]!, x = Math.min(corregido, q.salto);
+        q.ms = q.salto - x;
+        corregido -= x;
+      }
+    }
     this.siestas = this.siestas.slice(-200);
     this.previa = null;
-    this.salto = false;
+    this.salto = this.retrocedio = false;
   }
 
   /** @param hora la que acaba de mandar el servidor de la página */
@@ -105,7 +126,7 @@ export class Reloj {
     this.aclarar(d);
     this.medida = d;
     this.desfase = Math.abs(d) > TOLERANCIA ? d : 0;
-    this.confirmado = true;
+    this.testigo = 'servidor';
   }
 
   /**
@@ -114,18 +135,15 @@ export class Reloj {
    */
   ajustar(dato: number, directo = false): void {
     this.visto = Math.max(this.visto, dato);
-    const falta = dato - Date.now();
-    if (dato > this.ahora() + TOLERANCIA) {
-      this.desfase = falta > TOLERANCIA ? falta + 15_000 : 0;
-      this.confirmado = false;
-    } else if (directo && this.salto && this.desfase > 0 && falta <= TOLERANCIA) {
-      // Atrasaba, saltó, y el dato ya no viene del futuro: lo corrigieron. Si solo atrasara menos, también puede ser un dato demorado
-      this.desfase = 0;
-      this.aclarar(0);
-    } else if (directo && this.salto && falta > this.desfase - TOLERANCIA) {
-      // El teléfono sigue igual que antes del salto: había dormido
+    const falta = dato - Date.now(), nuevo = dato > this.ahora() + TOLERANCIA;
+    // Atrasaba, saltó, y el dato ya no viene del futuro: lo corrigieron. Si solo atrasara menos, también puede ser un dato demorado
+    const corregido = directo && this.salto && this.desfase > 0 && falta <= TOLERANCIA;
+    if (nuevo) this.desfase = falta > TOLERANCIA ? falta + 15_000 : 0;
+    else if (corregido) this.desfase = 0;
+    if (directo && Math.abs(falta - this.desfase) <= TOLERANCIA) {
       this.aclarar(this.desfase);
-    }
+      if (nuevo || !this.confirmado) this.testigo = 'satelite';
+    } else if (nuevo) this.testigo = 'nadie';
   }
 }
 export const reloj = new Reloj();
