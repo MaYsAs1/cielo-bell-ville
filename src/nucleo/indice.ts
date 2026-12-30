@@ -49,7 +49,7 @@ export const NIVELES_INDICE = [
 export function calcularIndice(e: EntradaIndice): Indice {
   const con = (v: number | null, f: (x: number) => number) => (v === null || Number.isNaN(v) ? null : f(v));
   const factores: Factor[] = [
-    { id: 'cape', nombre: 'Energía (CAPE)', regla: '0 a 2500 J/kg', maximo: 25, valor: e.cape, aporte: con(e.cape, (v) => 25 * rampa(v, 0, 2500)) },
+    { id: 'cape', nombre: 'Energía (CAPE)', regla: '0 a 2.500 J/kg', maximo: 25, valor: e.cape, aporte: con(e.cape, (v) => 25 * rampa(v, 0, 2500)) },
     { id: 'indiceLevantamiento', nombre: 'Inestabilidad (índice de levantamiento)', regla: '0 a −8 °C', maximo: 15, valor: e.indiceLevantamiento, aporte: con(e.indiceLevantamiento, (v) => 15 * rampa(-v, 0, 8)) },
     {
       id: 'inhibicion', nombre: 'Falta de tapa (inhibición)', regla: '200 a 0 J/kg, y solo si hay energía', maximo: 10, valor: e.inhibicion,
