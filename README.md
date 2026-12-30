@@ -28,8 +28,8 @@ No está publicada en ningún lado. El Worker (`worker/`, `wrangler.jsonc`) ya e
 | `src/fuentes` | Un archivo por fuente de datos |
 | `src/app`, `src/ui` | Estado de la página y lo que se ve |
 | `worker` | Lo único que necesita servidor: los METAR, que no se pueden leer desde el navegador |
-| `datos` | Imágenes de la tormenta del 30/12/2026 y resultados de la validación de la detección |
-| `herramientas` | Programas para validar la detección y rehacer los datos guardados |
+| `datos` | Imágenes de la tormenta del 30/12/2026, validación de la detección y las 13 noches de rayos con las que se ajustó y midió el seguimiento |
+| `herramientas` | Programas para validar la detección (`validar-rayos.ts`), medir el seguimiento (`retroprueba.ts`) y rehacer los datos guardados |
 | `maquetas` | Las tres direcciones visuales que se compararon |
 
 ## Lo que conviene saber
@@ -38,7 +38,8 @@ No está publicada en ningún lado. El Worker (`worker/`, `wrangler.jsonc`) ya e
 - **Geometría:** el mejor ajuste dio longitud −75,0 y no −75,2, con `px = 472,2 + x/112e-6` y `py = −330,3 − y/112e-6`. El error quedó en unos 2 km.
 - **Detección en la imagen:** contra el dato crudo, en 55 imágenes, la distancia difiere 2,5 km (mediana) y 4,3 como máximo. Las dos cosas salen del mismo sensor: un rayo que el satélite no ve no aparece en ninguna.
 - **Título de arriba:** usa el rayo más cercano de los últimos 10 minutos; el riesgo también tiene en cuenta los últimos 30. Si el dato tiene más de 10 minutos, no dice "riesgo bajo".
-- **Seguimiento:** se ajustó y se probó con una sola noche. Dio un horario de llegada 211 veces: en el 96 % hubo rayos a menos de 10 km dentro de la hora, y en el 82 % llegaron en el horario dado, que en promedio abarca 34 minutos. Cuando dice que se alejan o que no vienen derecho, igual hubo rayos cerca dentro de la hora el 34 % y el 39 % de las veces.
+- **Seguimiento:** se ajustó con 5 noches de tormenta y se midió, una sola vez, con otras 8, desde puntos cada 80 km. Dio un horario de llegada 141 veces: en el 83 % hubo rayos a menos de 10 km dentro de la hora, y en el 72 % llegaron en el horario dado, que en promedio abarca 39 minutos. Cambia mucho de una noche a otra. Cuando dice que un núcleo viene, sin dar hora, hubo rayos cerca el 49 % de las veces; cuando dice que se aleja o que pasa lejos, igual los hubo el 9 %. Sin mirar el seguimiento, esa cifra es 32 %.
+- **Hora:** si el teléfono tiene mal la hora, la página usa la del servidor o la del satélite, y lo avisa.
 - **Radar:** no hay. RainViewer no cubre la zona.
 - **Open-Meteo:** hasta 10.000 llamadas por día y uso no comercial.
 
@@ -46,7 +47,7 @@ No está publicada en ningún lado. El Worker (`worker/`, `wrangler.jsonc`) ya e
 
 - Publicarla.
 - Avisos con la página cerrada: harían falta un servidor siempre prendido y notificaciones push.
-- Probar el seguimiento con otras tormentas.
+- Verla con una tormenta real de día: de día se probó con datos de la madrugada corridos de hora.
 - Probarla en teléfonos reales: se revisó en Chromium con tamaño de celular, no en Safari ni en un iPhone.
 
 ## Créditos
