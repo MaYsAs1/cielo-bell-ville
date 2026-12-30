@@ -1,7 +1,8 @@
 /**
  * Retroprueba del seguimiento de tormentas: pasa los rayos reales de una noche por muchos
  * "pueblos virtuales" y mide si las horas de llegada se cumplen.
- * Uso: npx tsx herramientas/retroprueba.ts <celdas.json> [paso_km] [parte/total]
+ * celdas.json sale de herramientas/celdas-de-imagenes.ts.
+ * Uso: npx tsx herramientas/retroprueba.ts <celdas.json> [paso_km] [parte/total] [salida.json]
  */
 import fs from 'node:fs';
 import { seguir, type Cuadro } from '../src/nucleo/nucleos';
@@ -40,6 +41,8 @@ for (let e0 = -260; e0 <= 260; e0 += PASO)
       if (real >= primera.desde && real <= primera.hasta) dentro++;
     }
   }
+const crudo = { cuenta, llegoIgual, dentro, nunca, base, baseSi, anchos, confiables, total, errores: errores.map((x) => +x.toFixed(1)) };
+if (process.argv[5]) fs.writeFileSync(process.argv[5], JSON.stringify(crudo));
 errores.sort((a, b) => a - b);
 const q = (p: number) => errores[Math.floor(p * (errores.length - 1))]?.toFixed(0);
 const n = cuenta.llega ?? 0;

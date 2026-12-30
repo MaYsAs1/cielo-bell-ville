@@ -1,0 +1,12 @@
+{
+ "nota": "retroprueba.ts sobre las celdas de las imágenes del 30/12/2026, grilla de pueblos virtuales cada 25 km",
+ "avisos": 97,
+ "llegaronEnLaHora": 0.96,
+ "dentroDelHorario": 0.86,
+ "anchoMedioMin": 35,
+ "seAlejaPeroLlego": 0.44,
+ "seAlejaCasos": 326,
+ "pasaLejosPeroLlego": 0.62,
+ "pasaLejosCasos": 302,
+ "referencia": 0.59
+}

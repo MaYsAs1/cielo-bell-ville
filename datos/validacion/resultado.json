@@ -18,7 +18,10 @@
   "pixelesConRespaldo": 0.9999,
   "eventosPerdidos": 0.0002,
   "imagenesSinRayosReales": 7,
-  "deEllasConFalsaAlarma": 0
+  "deEllasConFalsaAlarma": 0,
+  "conRayos": 48,
+  "cambiaRumbo": 23,
+  "cambiaRumboCerca": 18
  },
  "filas": [
   {

@@ -108,6 +108,20 @@ section h3 { font-size: 17px; line-height: 1.25; font-weight: 640 }
 .nubes { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 3px; margin-top: 10px; font-size: 13px; color: var(--tinta2) }
 .nubes i { grid-column: 1/-1; height: 10px; box-shadow: inset 0 0 0 1px var(--linea) }
 
+.nucleos, .fallas { display: grid; margin-top: 10px }
+.nucleos li, .fallas li { padding: 12px 0 13px; border-top: 1px solid var(--linea) }
+.nucleos p, .fallas p { margin-top: 4px; font-size: 15.5px; line-height: 1.45; max-width: 62ch }
+.nucleos .v { font-weight: 620 }
+.nucleos li.llega, .nucleos li.encima { padding-left: 12px; border-left: 4px solid var(--riesgo) }
+.fallas p { color: var(--tinta2) }
+.habria { margin-top: 12px; padding: 12px 14px 14px; background: var(--boton) }
+.habria .nota { margin: 0 }
+.habria .dicho { margin: 2px 0 8px; font-size: 21px; line-height: 1.15; font-weight: 640; font-stretch: 92%; min-height: 2.3em; display: flex; align-items: center }
+.sub { margin-top: 18px }
+.claves { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-top: 4px; font-size: 14.5px; font-variant-numeric: tabular-nums }
+.cl { display: inline-block; width: 24px; height: 0; margin-right: 7px; vertical-align: 4px; border-top: 2.5px solid var(--tinta) }
+.cl.img { border-top: 3px dotted var(--rayo) }
+
 .elegida { margin-top: 8px; font-size: 17px; font-weight: 620; font-variant-numeric: tabular-nums }
 .elegida span { font-weight: 450; font-size: 15px; color: var(--tinta2); margin-left: 6px }
 .horas { display: block; width: 100%; height: auto; margin-top: 4px; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none }

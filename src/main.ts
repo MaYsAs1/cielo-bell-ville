@@ -8,6 +8,8 @@ import { capas, dibujarCorte, explicacion } from './ui/corte';
 import { proximasHoras, sieteDias } from './ui/horas';
 import { indice } from './ui/indice';
 import { Mapa, seccionMapa } from './ui/mapa';
+import { seccionRepeticion, seccionValidacion } from './ui/repeticion';
+import { seguimiento } from './ui/seguimiento';
 
 const raiz = document.getElementById('app')!;
 raiz.textContent = '';
@@ -17,7 +19,8 @@ const app = new App(() => {
   pendiente ||= requestAnimationFrame(pintar);
 });
 
-const mapa = new Mapa(app);
+const mapa = new Mapa(app, 'mapa', () => app.historia.tiempos);
+const mapaRep = new Mapa(app, 'mapa-rep', () => app.repeticion.tiempos);
 
 let col: Colores;
 let anchoHoras = 0;
@@ -44,9 +47,12 @@ function pintar(): void {
         <li><i class="t-est"></i><span><b>Rayado, estimado.</b> Es una deducción de esta página: tomalo como aproximado.</span></li></ul></section>
       <section id="leer">${explicacion(app, corte, ahora)}</section>
       <section id="planta">${seccionMapa(app, mapa, vista, ahora, col)}</section>
+      <section id="seguimiento">${seguimiento(app, e, ahora)}</section>
       <section id="horas">${proximasHoras(app, ahora, anchoHoras)}</section>
       <section id="dias">${sieteDias(app, ahora)}</section>
       <section id="indice">${indice(app, e, ahora)}</section>
+      <section id="repeticion">${seccionRepeticion(app, mapaRep, anchoHoras)}</section>
+      <section id="validacion">${seccionValidacion()}</section>
       <footer id="fuentes">
         <p>Pronóstico y valores actuales: <a href="https://open-meteo.com/">datos de Open-Meteo.com</a>, licencia CC BY 4.0. Rayos: NOAA, satélite GOES-19.</p>
       </footer>
@@ -55,7 +61,11 @@ function pintar(): void {
   <div class="barra"><p>No reemplaza las alertas oficiales del SMN. <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">Ver smn.gob.ar</a></p></div>`, raiz);
   const tSuelo = app.suelo(ahora).t ?? corte?.perfil[0]?.t ?? null;
   dibujarCorte(app, corte, tSuelo, col);
-  mapa.dibujar(vista, corte?.perfil ?? [], tSuelo, app.nucleos(ahora), col);
+  mapa.dibujar(vista, corte?.perfil ?? [], tSuelo, mapa.cuadro === null ? app.nucleos(ahora) : [], col);
+  if (app.repeticion.estado === 'lista') {
+    const t = app.repeticion.tiempos[mapaRep.cuadro ?? 0]!;
+    mapaRep.dibujar(app.repeticion.cuadro(t), [], 25, app.repeticion.lectura(t).nucleos, col);
+  }
   const h = document.getElementById('horas')!;
   if (!anchoHoras) {
     new ResizeObserver(() => {

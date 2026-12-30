@@ -27,6 +27,7 @@ export class Mapa {
   cuadro: number | null = null;
   tocado: { e: number; n: number } | null = null;
   andando = false;
+  private static fondo: Promise<[Base, Pueblo[]]> | null = null;
   private base: Base | null = null;
   private pueblos: Pueblo[] = [];
   private reloj = 0;
@@ -34,10 +35,11 @@ export class Mapa {
   private fondos = new Map<string, HTMLCanvasElement>();
   private planos = new Map<Linea, Linea>();
 
-  constructor(private readonly app: App) {
-    void Promise.all([fetch('/geo/base.json').then((r) => r.json()), fetch('/geo/pueblos.json').then((r) => r.json())])
-      .then(([b, p]) => { this.base = b as Base; this.pueblos = p as Pueblo[]; this.firma = ''; app.cambio(); })
-      .catch(() => { /* sin líneas de fondo, el mapa igual sirve: tiene círculos, norte y escala */ });
+  /** @param id del canvas; @param tiempos los de la animación que maneja este mapa */
+  constructor(private readonly app: App, private readonly id: string, private readonly tiempos: () => number[]) {
+    Mapa.fondo ??= Promise.all([fetch('/geo/base.json').then((r) => r.json()), fetch('/geo/pueblos.json').then((r) => r.json())]) as Promise<[Base, Pueblo[]]>;
+    Mapa.fondo.then(([b, p]) => { this.base = b; this.pueblos = p; this.firma = ''; app.cambio(); })
+      .catch(() => { Mapa.fondo = null; /* sin líneas de fondo el mapa igual sirve: tiene círculos, norte y escala */ });
   }
 
   vista(ahora: number): Vista {
@@ -60,7 +62,7 @@ export class Mapa {
   }
 
   andar(): void {
-    const n = this.app.historia.tiempos.length;
+    const n = this.tiempos().length;
     this.andando = true;
     if (this.cuadro === null || this.cuadro >= n - 1) this.cuadro = 0;
     this.app.cambio();
@@ -82,6 +84,12 @@ export class Mapa {
     else { this.cuadro = 0; this.app.cambio(); }
   }
 
+  async abrirRepeticion(): Promise<void> {
+    await this.app.repeticion.cargar();
+    if (this.app.repeticion.estado === 'lista') this.cuadro = 0;
+    this.app.cambio();
+  }
+
   /* ---------------- Dibujo ---------------- */
 
   private linea(l: Linea): Linea {
@@ -91,13 +99,14 @@ export class Mapa {
   }
 
   dibujar(v: Vista, perfil: Nivel[], tSuelo: number | null, nucleos: NucleoSeguido[], col: Colores): void {
-    const cv = document.getElementById('mapa') as HTMLCanvasElement | null;
+    const cv = document.getElementById(this.id) as HTMLCanvasElement | null;
     const W = cv?.clientWidth ?? 0;
     if (!cv || !W) return;
     const dpr = Math.min(3, devicePixelRatio || 1);
     const f = JSON.stringify([W, dpr, this.alcance, v.t, v.ir?.t, v.rayos.map((r) => [r.fin, r.celdas.length]), col.oscuro, this.tocado, nucleos.length, !!this.base, perfil.length]);
-    if (f === this.firma) return;
+    if (f === this.firma && cv.dataset.listo) return;
     this.firma = f;
+    cv.dataset.listo = '1';
     cv.width = cv.height = Math.round(W * dpr);
     const g = cv.getContext('2d')!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -131,8 +140,9 @@ export class Mapa {
 
     // Rayos: primero los viejos. Cada marca es una celda del sensor, de unos 8 x 10 km
     const tam = Math.max(1, Math.min(9, 3.2 * e));
+    const nuevas = masNuevas(v.rayos);
     for (const [a, b, c, r] of [[20, 31, col.tinta.rayo3, 0.75], [10, 20, col.tinta.rayo2, 0.9], [-5, 10, col.tinta.rayo, 1.1]] as const) {
-      const cs = v.rayos.filter((w) => (v.t - w.fin) / MIN >= a - 0.5 && (v.t - w.fin) / MIN < b - 0.5).flatMap((w) => w.celdas).filter((q) => Math.abs(q.e) < al + 6 && Math.abs(q.n) < al + 6);
+      const cs = nuevas.filter((q) => (v.t - q.fin) / MIN >= a - 0.5 && (v.t - q.fin) / MIN < b - 0.5 && Math.abs(q.e) < al + 6 && Math.abs(q.n) < al + 6);
       if (al === 30) {
         g.fillStyle = css(c) + '4d';
         for (const q of cs) { g.beginPath(); g.ellipse(X(q.e), Y(q.n), 4 * e, 5 * e, 0, 0, 7); g.fill(); g.strokeStyle = css(c); g.lineWidth = 1.5; g.stroke(); }
@@ -178,7 +188,7 @@ export class Mapa {
     rotulo(`${L} km`, xe + L * e + 8, ye - 3, 'left', fina, true);
 
     // Hacia dónde van los núcleos seguidos con confianza: la flecha es lo que avanzarían en 30 min
-    if (this.cuadro === null) for (const q of nucleos) {
+    for (const q of nucleos) {
       if (!q.confiable || !q.movimiento || Math.abs(q.e) > al || Math.abs(q.n) > al) continue;
       const x1 = X(q.e), y1 = Y(q.n), x2 = X(q.e + q.movimiento.ve / 2), y2 = Y(q.n + q.movimiento.vn / 2), a = Math.atan2(y2 - y1, x2 - x1);
       for (const [c, w] of [[halo, 6], [tinta, 2.6]] as const) {
@@ -265,15 +275,34 @@ function colorNube(t: number, oscuro: boolean): OKLCH {
   return oscuro ? mix([0.17, 0.03, 250], [0.58, 0.02, 245], k ** 1.25) : mix([0.9, 0.045, 110], [0.6, 0.05, 250], k ** 1.1);
 }
 
-/** Cuántas celdas del sensor tuvieron rayos, sin repetir, por distancia */
+/** Cada celda del sensor una sola vez, con la hora de su actividad más nueva. Dos marcas a menos de 4 km son la misma celda. */
+const memo = new WeakMap<Ventana, { n: number; v: { e: number; n: number; fin: number }[] }>();
+export function masNuevas(rayos: Ventana[]): { e: number; n: number; fin: number }[] {
+  if (!rayos[0]) return [];
+  const total = rayos.reduce((s, w) => s + w.celdas.length, 0), ya = memo.get(rayos[0]);
+  if (ya?.n === total) return ya.v;
+  const casillas = new Map<number, { e: number; n: number; fin: number }[]>(), out: { e: number; n: number; fin: number }[] = [];
+  const clave = (i: number, j: number) => (i + 500) * 1000 + j + 500;
+  for (const w of [...rayos].sort((a, b) => b.fin - a.fin)) for (const c of w.celdas) {
+    const i = Math.floor(c.e / 4), j = Math.floor(c.n / 4);
+    let repetida = false;
+    for (let a = -1; a <= 1 && !repetida; a++) for (let b = -1; b <= 1 && !repetida; b++) repetida = !!casillas.get(clave(i + a, j + b))?.some((q) => Math.hypot(q.e - c.e, q.n - c.n) < 4);
+    if (repetida) continue;
+    const q = { e: c.e, n: c.n, fin: w.fin };
+    out.push(q);
+    const k = clave(i, j), l = casillas.get(k);
+    if (l) l.push(q); else casillas.set(k, [q]);
+  }
+  memo.set(rayos[0], { n: total, v: out });
+  return out;
+}
+
+/** Cuántas celdas del sensor tuvieron rayos, por distancia */
 function contar(rayos: Ventana[]): [number, number, number] {
-  const vistas = new Set<string>();
   const n: [number, number, number] = [0, 0, 0];
-  for (const w of rayos) for (const c of w.celdas) {
-    const k = `${Math.round(c.e / 4)},${Math.round(c.n / 4)}`, d = Math.hypot(c.e, c.n);
-    if (vistas.has(k) || d > 100) continue;
-    vistas.add(k);
-    n[d <= 10 ? 0 : d <= 50 ? 1 : 2]++;
+  for (const c of masNuevas(rayos)) {
+    const d = Math.hypot(c.e, c.n);
+    if (d <= 100) n[d <= 10 ? 0 : d <= 50 ? 1 : 2]++;
   }
   return n;
 }
@@ -314,5 +343,5 @@ export function seccionMapa(app: App, m: Mapa, v: Vista, ahora: number, col: Col
     ${app.rayos.v && vivo ? procedencia({ tipo: 'med', por: '(rayos) por GOES-19', hora: v.t, ahora, lectura: app.rayos }) : vivo ? falta('rayos', app.rayos)
       : html`<p class="pro"><i class="t-med"></i><b>Medido</b> (rayos) por GOES-19, ${horaConDia(v.t, ahora)}. Las imágenes de la animación son más chicas y pueden no mostrar algún rayo suelto.</p>`}
     ${v.ir ? procedencia({ tipo: 'med', por: '(infrarrojo) por GOES-19 vía NASA GIBS', hora: v.ir.t, ahora: vivo ? ahora : v.t, ...(vivo ? { lectura: app.ir } : {}) }) : vivo ? falta('imagen infrarroja', app.ir) : html`<p class="falta">No hay infrarrojo para esta hora.</p>`}
-    <p class="nota">La raya que cruza Bell Ville marca por dónde pasa el corte de arriba. Las nubes altas están corregidas por la mirada oblicua del satélite. No hay radar en este mapa: el servicio abierto que se probó (RainViewer) no cubre esta zona.</p>`;
+    <p class="nota">${vivo && app.nucleos(ahora).some((q) => q.confiable) ? 'Las flechas muestran cuánto avanzaría cada tormenta en 30 minutos. ' : ''}La raya que cruza Bell Ville marca por dónde pasa el corte de arriba. Las nubes altas están corregidas por la mirada oblicua del satélite. No hay radar en este mapa: el servicio abierto que se probó (RainViewer) no cubre esta zona.</p>`;
 }
