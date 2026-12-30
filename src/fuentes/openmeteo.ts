@@ -58,7 +58,8 @@ export async function pedirPronostico(): Promise<Pronostico> {
   };
 }
 
-export const NIVELES_HPA = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200, 150, 100];
+/** 70 hPa sirve solo para reconocer una tropopausa cerca de los 16 km */
+export const NIVELES_HPA = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200, 150, 100, 70];
 
 export interface PerfilGFS {
   pedido: number;

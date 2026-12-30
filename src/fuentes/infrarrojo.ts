@@ -1,14 +1,12 @@
 /** Infrarrojo GOES-19 desde NASA GIBS: el color de cada píxel se vuelve a pasar a temperatura con la paleta oficial. */
 import { BELL_VILLE, aAngulos, aLatLon, destino, type Punto } from '../nucleo/geo';
-import { PALETA_IR } from '../nucleo/paletaIR';
+import { invertirIR } from '../nucleo/invertirIR';
 import { ErrorFuente, pedir } from './red';
 
 const Z = 6;
 const LADO = 256;
 const MUNDO = 2 ** Z * LADO;
 const CAPA = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Band13_Clean_Infrared/default';
-
-const TABLA = new Map(PALETA_IR.map(([r, g, b, t]) => [(r << 16) | (g << 8) | b, t]));
 
 export const mercX = (lon: number) => ((lon + 180) / 360) * MUNDO;
 export const mercY = (lat: number) => {
@@ -47,30 +45,27 @@ async function leerMosaico(x: number, y: number, tiempo: string): Promise<{ t: n
   return { t, px: c.getImageData(0, 0, LADO, LADO).data };
 }
 
-/** `tiempo` en ms UTC (múltiplo de 10 min) o null para la última. */
-export async function pedirIR(tiempo: number | null, radioKm: number): Promise<CampoIR> {
+/** `tiempo` en ms UTC (múltiplo de 10 min) o null para la última. Si la última sigue siendo `previo`, no vuelve a bajar el resto. */
+export async function pedirIR(tiempo: number | null, radioKm: number, previo: CampoIR | null = null): Promise<CampoIR> {
   const m = mosaicos(radioKm);
   const iso = (t: number) => new Date(t).toISOString().slice(0, 19) + 'Z';
   const primero = await leerMosaico(m[0]!.x, m[0]!.y, tiempo === null ? 'default' : iso(tiempo));
   if (tiempo !== null && Math.abs(primero.t - tiempo) > 60_000) throw new ErrorFuente('No hay imagen infrarroja para esa hora.');
+  if (tiempo === null && previo?.t === primero.t) return previo;
   // Los demás se piden con la hora exacta del primero, para no mezclar dos imágenes
   const resto = await Promise.all(m.slice(1).map((q) => leerMosaico(q.x, q.y, iso(primero.t))));
   const todos = [primero, ...resto];
   if (todos.some((q) => q.t !== primero.t)) throw new ErrorFuente('Los pedazos de la imagen infrarroja son de horas distintas.');
   const x0 = Math.min(...m.map((q) => q.x)), y0 = Math.min(...m.map((q) => q.y));
   const w = (Math.max(...m.map((q) => q.x)) - x0 + 1) * LADO, h = (Math.max(...m.map((q) => q.y)) - y0 + 1) * LADO;
-  const temp = new Float32Array(w * h).fill(NaN);
-  let validos = 0;
-  todos.forEach(({ px }, k) => {
+  const px = new Uint8ClampedArray(w * h * 4);
+  todos.forEach((q, k) => {
     const dx = (m[k]!.x - x0) * LADO, dy = (m[k]!.y - y0) * LADO;
-    for (let i = 0; i < LADO * LADO; i++) {
-      if (px[i * 4 + 3]! < 250) continue;
-      const t = TABLA.get((px[i * 4]! << 16) | (px[i * 4 + 1]! << 8) | px[i * 4 + 2]!);
-      if (t === undefined) continue;
-      temp[(dy + ((i / LADO) | 0)) * w + dx + (i % LADO)] = t;
-      validos++;
-    }
+    for (let j = 0; j < LADO; j++) px.set(q.px.subarray(j * LADO * 4, (j + 1) * LADO * 4), ((dy + j) * w + dx) * 4);
   });
+  const temp = invertirIR(px, w, h);
+  let validos = 0;
+  for (const t of temp) if (!Number.isNaN(t)) validos++;
   if (validos < 0.5 * w * h) throw new ErrorFuente('La imagen infrarroja vino vacía o con otra paleta.');
   return { t: primero.t, x0: x0 * LADO, y0: y0 * LADO, w, h, temp };
 }

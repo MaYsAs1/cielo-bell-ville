@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calcularIndice, type EntradaIndice } from '../src/nucleo/indice';
+import referencia from './datos/tropopausa-gfs.json';
 import { baseEstimada, isotermaCero, ordenarPerfil, topeNube, tropopausa } from '../src/nucleo/perfil';
 import { medirTrueno, relojito, restanteEspera, velocidadSonido } from '../src/nucleo/trueno';
 import { alturaSol, luna } from '../src/nucleo/astro';
@@ -60,12 +61,13 @@ describe('perfil vertical con el GFS real de la tormenta (30/12/2026 05 UTC)', (
       expect(r.perfora).toBe(false);
     }
   });
-  it('un tope más frío que la tropopausa la perfora poco, no se va a la estratósfera', () => {
+  it('un tope muy frío no se va a la estratósfera', () => {
+    // La tropopausa del GFS está a −63,7 °C y 13,2 km
     const r = topeNube(p, -64, 25);
     if (r.tipo !== 'nube') throw new Error('tenía que haber nube');
-    expect(r.perfora).toBe(true);
-    expect(r.z).toBeGreaterThan(tropopausa(p)!.z);
-    expect(r.z).toBeLessThan(tropopausa(p)!.z + 2000);
+    expect(Math.abs(r.z - gfs['5'].sup['HGT tropopause'])).toBeLessThan(1200);
+    expect(r.zMin).toBeLessThan(gfs['5'].sup['HGT tropopause']);
+    expect(r.zMax).toBeGreaterThan(gfs['5'].sup['HGT tropopause']);
   });
   it('si el satélite ve el suelo, no inventa una nube', () => {
     expect(topeNube(p, 21, 25).tipo).toBe('sin-nube');
@@ -73,6 +75,43 @@ describe('perfil vertical con el GFS real de la tormenta (30/12/2026 05 UTC)', (
   it('base por la regla de Espy', () => {
     expect(baseEstimada(25, 20, 130)).toBe(755);
     expect(baseEstimada(20, 21, 130)).toBe(130);
+  });
+});
+
+describe('tope y tropopausa contra 88 perfiles del GFS con su propia tropopausa', () => {
+  // GFS 1° sobre Bell Ville, cada 17 días durante dos años, 06 y 18 UTC
+  type Fila = { fecha: string; niveles: { p: number; z: number; t: number }[]; tropo: { z: number; t: number } };
+  const filas = referencia as Fila[];
+
+  it('ubica la tropopausa o da un rango que la contiene', () => {
+    let claras = 0, bien = 0, enRango = 0, altas = 0;
+    for (const f of filas) {
+      const r = tropopausa(f.niveles);
+      // Sin quiebre hasta 100 hPa: solo está bien si la tropopausa es la alta, tropical
+      if (!r) { altas += +(f.tropo.z > 15000); continue; }
+      if (r.hasta === null) { claras++; bien += +(Math.abs(r.z - f.tropo.z) <= 1000); } else enRango += +(f.tropo.z >= r.z - 1000 && f.tropo.z <= r.hasta + 1000);
+    }
+    expect(bien / claras).toBeGreaterThan(0.9);
+    expect((bien + enRango + altas) / filas.length).toBeGreaterThan(0.85);
+  });
+
+  it('el tope no queda sistemáticamente alto ni bajo, ni siquiera con nubes muy frías', () => {
+    for (const T of [-45, -55, -60, -65, -70]) {
+      const e: number[] = [];
+      for (const f of filas.filter((q) => [10, 11, 12, 1, 2, 3].includes(+q.fecha.slice(4, 6)))) {
+        // Verdad: el perfil con el punto de la tropopausa agregado, y por encima el enfriamiento de un tope que perfora
+        const k = [...f.niveles.filter((n) => n.z < f.tropo.z - 100), f.tropo];
+        let v: number | null = null;
+        for (let i = 0; i + 1 < k.length && v === null; i++) if (k[i]!.t >= T && T >= k[i + 1]!.t) v = k[i]!.z + ((k[i]!.t - T) / (k[i]!.t - k[i + 1]!.t || 1)) * (k[i + 1]!.z - k[i]!.z);
+        if (v === null && T < f.tropo.t) v = f.tropo.z + ((f.tropo.t - T) / 7.34) * 1000;
+        const r = topeNube(f.niveles, T, 25);
+        if (v !== null && r.tipo === 'nube') e.push(r.z - v);
+      }
+      e.sort((a, b) => a - b);
+      expect(e.length).toBeGreaterThan(40);
+      expect(Math.abs(e.reduce((a, b) => a + b, 0) / e.length)).toBeLessThan(250);
+      expect(e.map(Math.abs).sort((a, b) => a - b)[Math.floor(e.length * 0.8)]!).toBeLessThan(1500);
+    }
   });
 });
 

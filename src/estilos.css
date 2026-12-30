@@ -50,11 +50,22 @@ button { font: inherit; color: inherit }
 .sello.sin-dato { box-shadow: none; border: 1.5px dashed currentColor; padding: 0 7px 1px }
 .sello.atencion { background: none; color: inherit; box-shadow: inset 0 0 0 2.5px var(--riesgo) }
 .estado .pro { margin-top: 6px }
-.corte-alto { position: relative }
+#svh { position: absolute; top: 0; width: 0; height: 100vh; height: 100svh; visibility: hidden; pointer-events: none }
+.num { position: absolute; left: 0; width: 26px; text-align: right; font-size: 12.5px; line-height: 1; transform: translateY(50%); font-variant-numeric: tabular-nums }
+.num.u { width: auto; left: 8px }
+.et { position: absolute; font-family: Manuale, Georgia, serif; font-style: italic; font-weight: 480; font-size: 17px; line-height: 1.16; color: var(--c-tinta) }
+.et.izq { left: var(--borde) }
+.et b, .et .v { font-family: Archivo, system-ui, sans-serif; font-style: normal; font-weight: 620; font-size: 15px }
+.et.avion, .et.everest { white-space: nowrap }
+.et.duda { max-width: 214px }
+.et .g { display: inline-block; width: 22px; height: 9px; margin-right: 6px; background-size: 100% 100% }
 
 /* El suelo */
 #suelo { position: relative; background: linear-gradient(var(--suelo), var(--suelo-b)); padding: 0 var(--der) 14px var(--borde); border-top: 1.5px solid var(--tinta) }
-.ahora { padding-top: 24px; display: grid; grid-template-columns: auto auto auto; justify-content: space-between; gap: 5px 10px; align-items: start }
+#metros span { position: absolute; top: 7px; font-size: 12.5px; line-height: 1.1; transform: translateX(-50%); white-space: nowrap; color: var(--tinta2) }
+#metros .aca { color: var(--tinta); font-weight: 640 }
+#metros i { position: absolute; top: 0; width: 1px; background: var(--tinta2) }
+.ahora { padding-top: 30px; display: grid; grid-template-columns: auto auto auto; justify-content: space-between; gap: 5px 10px; align-items: start }
 .ahora .temp { grid-row: 1/3; font-size: 46px; line-height: 1; font-weight: 600; font-stretch: 84%; letter-spacing: -.02em; white-space: nowrap }
 .ahora .temp small { font-size: 23px; font-weight: 500; letter-spacing: 0; margin-left: 2px }
 .dato { font-size: 13px; line-height: 1.2; white-space: nowrap; color: var(--tinta2) }
@@ -144,7 +155,10 @@ footer p + p { margin-top: 8px }
   .frase h1 { font-size: clamp(42px, 4.3vw, 62px); line-height: 1; font-stretch: 88% }
   .rosa { width: 78px; height: 78px; margin: -8px 0 }
   .estado .riesgo { font-size: 20px; margin-top: 12px } .estado .det { font-size: 16.5px }
-  .ahora { padding-top: 30px; display: flex; align-items: flex-end; gap: 14px 44px; flex-wrap: wrap }
+  .num { width: 36px; font-size: 13.5px } .num.u { left: 14px }
+  .et { font-size: 19px } .et b, .et .v { font-size: 16.5px } .et.duda { max-width: 320px }
+  #metros span { font-size: 13.5px; top: 10px }
+  .ahora { padding-top: 40px; display: flex; align-items: flex-end; gap: 14px 44px; flex-wrap: wrap }
   .ahora .temp { font-size: 72px; line-height: .92 } .ahora .temp small { font-size: 32px }
   .dato { font-size: 15px } .dato .v { font-size: 25px; display: table }
   .ahora .tiempo { font-size: 17px; margin: 0 0 4px; flex: 1 1 200px }
@@ -153,6 +167,7 @@ footer p + p { margin-top: 8px }
   #abajo > section, footer { padding: 48px 0 0; margin: 0 }
   footer { grid-column: 1/-1; margin-top: 56px; padding-top: 22px }
   section h2 { font-size: 31px }
+  #leer { grid-column: 1/-1 } #leer > div { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px } #leer h2 { grid-column: 1/-1 }
   .trazos { grid-column: 1/-1; display: grid; grid-template-columns: 1fr 1.6fr; gap: 0 56px }
   .trazos ul { grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 0 }
   .trazos li { grid-template-columns: 1fr; align-items: start; gap: 8px }

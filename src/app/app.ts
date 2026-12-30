@@ -1,6 +1,8 @@
-import { pedirPronostico, type Pronostico } from '../fuentes/openmeteo';
+import { pedirIR, type CampoIR } from '../fuentes/infrarrojo';
+import { indiceHora, pedirPerfil, pedirPronostico, type PerfilGFS, type Pronostico } from '../fuentes/openmeteo';
 import { RayosCrudos, rayosPorImagen, type DatosRayos } from '../fuentes/rayos';
 import { mensajeDe } from '../fuentes/red';
+import { armarCorte, type Corte } from '../nucleo/corte';
 import { evaluar, type EstadoAhora } from '../nucleo/estado';
 import { MIN } from '../nucleo/tiempo';
 import { Fuente } from './fuente';
@@ -12,10 +14,15 @@ export const recordar = (k: string, v: string) => {
   try { localStorage.setItem(k, v); } catch { /* modo privado */ }
 };
 
+/** Hasta dónde llega el mapa más amplio, km */
+export const RADIO_IR = 250;
+
 export class App {
   private readonly crudos = new RayosCrudos();
   readonly pronostico: Fuente<Pronostico>;
   readonly rayos: Fuente<DatosRayos>;
+  readonly perfil: Fuente<PerfilGFS>;
+  readonly ir: Fuente<CampoIR>;
   /** Hora elegida en el gráfico de 48 h, como desplazamiento desde la actual */
   horaElegida = 0;
   ahorro = (guardado('ahorro') ?? ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData ? '1' : '0')) === '1';
@@ -36,14 +43,47 @@ export class App {
         }
       },
     }, cambio);
+    this.perfil = new Fuente<PerfilGFS>({
+      clave: 'perfil', cada: 60 * MIN, hora: (p) => p.pedido,
+      pedir: async (listo) => listo(await pedirPerfil()),
+    }, cambio);
+    this.ir = new Fuente<CampoIR>({
+      clave: 'ir', cada: 5 * MIN, hora: (c) => c.t,
+      pedir: async (listo) => listo(await pedirIR(null, RADIO_IR, this.ir.v)),
+    }, cambio);
   }
 
   get fuentes(): Fuente<never>[] {
-    return [this.rayos, this.pronostico] as unknown as Fuente<never>[];
+    return [this.rayos, this.pronostico, this.perfil, this.ir] as unknown as Fuente<never>[];
   }
 
   estado(ahora: number): EstadoAhora {
     return evaluar(this.rayos.v, ahora, this.rayos.error ?? undefined);
+  }
+
+  /** El perfil corresponde a la hora de la imagen infrarroja, o a la actual si no hay imagen. -1 si no hay uno que sirva. */
+  horaPerfil(ahora: number): number {
+    const p = this.perfil.v, ir = this.ir.v;
+    return p ? indiceHora(p.horas, ir && ahora - ir.t < 2 * 60 * MIN ? ir.t : ahora) : -1;
+  }
+
+  /** Temperatura y rocío en el suelo, modelados, si el pronóstico es de ahora. */
+  suelo(ahora: number): { t: number | null; rocio: number | null } {
+    const a = this.pronostico.v?.actual;
+    return a && Math.abs(ahora - a.t) < 60 * MIN ? { t: a.temperature_2m, rocio: a.dew_point_2m } : { t: null, rocio: null };
+  }
+
+  private memo: { k: unknown[]; v: Corte | null } = { k: [], v: null };
+
+  corte(ahora: number): Corte | null {
+    const i = this.horaPerfil(ahora), p = this.perfil.v, s = this.suelo(ahora);
+    // Una imagen de más de una hora no sirve para decir qué nube hay ahora
+    const ir = this.ir.v && ahora - this.ir.v.t < 60 * MIN ? this.ir.v : null;
+    const k = [p, i, s.t, s.rocio, ir];
+    if (k.some((x, j) => x !== this.memo.k[j]) || !this.memo.k.length) {
+      this.memo = { k, v: p && i >= 0 ? armarCorte(p.niveles[i]!, s.t, s.rocio, ir, p.elevacion) : null };
+    }
+    return this.memo.v;
   }
 
   empezar(): void {
