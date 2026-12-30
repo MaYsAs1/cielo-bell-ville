@@ -34,7 +34,11 @@ export class App {
   horaElegida = 0;
   ahorro = (guardado('ahorro') ?? ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData ? '1' : '0')) === '1';
 
+  /** true mientras los avisos están prendidos: los rayos se piden cada minuto y también en segundo plano */
+  vigilando: () => boolean = () => false;
+
   constructor(readonly cambio: () => void) {
+    const app = this;
     this.extras = new Extras(cambio);
     this.repeticion = new Repeticion(cambio);
     this.historia = new Historia(cambio, () => this.rayos.v?.ventanas ?? []);
@@ -43,7 +47,9 @@ export class App {
       pedir: async (listo) => listo(await pedirPronostico()),
     }, cambio);
     this.rayos = new Fuente<DatosRayos>({
-      clave: 'rayos', cada: MIN, hora: (d) => d.fin,
+      clave: 'rayos', hora: (d) => d.fin,
+      get cada() { return app.ahorro && !app.vigilando() ? 10 * MIN : MIN; },
+      siempre: () => app.vigilando(),
       pedir: async (avance) => {
         const minutos = this.ahorro ? 5 : 30;
         try {
@@ -61,6 +67,14 @@ export class App {
       clave: 'ir', cada: 5 * MIN, hora: (c) => c.t,
       pedir: async (listo) => listo(await pedirIR(null, RADIO_IR, this.ir.v)),
     }, cambio);
+  }
+
+  /** Ahorro de datos: los rayos se leen cada 10 min y no se baja la media hora anterior */
+  ponerAhorro(si: boolean): void {
+    this.ahorro = si;
+    recordar('ahorro', si ? '1' : '0');
+    if (!si) void this.rayos.pedir();
+    this.cambio();
   }
 
   get fuentes(): Fuente<never>[] {

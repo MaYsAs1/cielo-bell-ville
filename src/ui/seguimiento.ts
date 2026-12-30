@@ -52,7 +52,7 @@ export function seguimiento(app: App, e: EstadoAhora, ahora: number): TemplateRe
   const lejos = n.length - n.filter((q) => q.cercaKm <= SEGUIR_HASTA_KM).length;
   return html`<div class="cab"><h2>Hacia dónde van las tormentas</h2></div>
     ${e.nivel === 'sin-dato' || !d ? html`<p class="falta">Sin un dato de rayos bueno y reciente no se pueden seguir las tormentas.</p>`
-      : d.ventanas.length < 3 ? html`<p class="nota">Hacen falta los últimos 30 minutos de rayos para seguir las tormentas${app.ahorro ? ', y en modo ahorro no se bajan' : '. Se están bajando'}.</p>`
+      : d.ventanas.length < 3 ? html`<p class="nota">Hacen falta los últimos 30 minutos de rayos para seguir las tormentas${app.ahorro ? '. Con el ahorro de datos se juntan de a poco' : '. Se están bajando'}.</p>`
       : !r.length ? html`<p class="nota">No hay núcleos con rayos a menos de ${con(SEGUIR_HASTA_KM, 'km')}${lejos ? `, aunque sí más lejos (${lejos})` : ''}. Una tormenta también puede formarse acá mismo, sin venir de ningún lado.</p>`
       : html`${listaNucleos(n)}
         <details><summary>Cuánto le acierta</summary><p class="nota">Se probó con la tormenta del 30/12/2026, simulando pueblos cada 25 km. Dio una hora 97 veces: en el 96 % hubo rayos a menos de 10 km dentro de la hora, y en el 86 % llegaron en el horario dado, que en promedio abarca 35 minutos. Pero cuando dijo que un núcleo se alejaba, igual hubo rayos a menos de 10 km dentro de la hora el 44 % de las veces, por otros núcleos o por cambios de rumbo. Es una sola noche: en otras puede andar peor.</p></details>`}

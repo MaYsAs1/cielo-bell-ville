@@ -96,7 +96,7 @@ section h3 { font-size: 17px; line-height: 1.25; font-weight: 640 }
 .mapa canvas { display: block; width: 100%; aspect-ratio: 1/1; touch-action: pan-y; cursor: crosshair }
 .cuando { position: absolute; left: 0; top: 0; padding: 5px 12px 6px; font-size: 14px; background: var(--barra-f); color: var(--barra-t); font-variant-numeric: tabular-nums }
 .cuando b { font-size: 19px; font-weight: 660; margin-right: 4px }
-.hueco { position: absolute; left: 0; top: 40px; padding: 4px 12px; font-size: 14px; font-weight: 600; background: var(--riesgo); color: var(--riesgo-t) }
+.hueco { position: absolute; left: 0; bottom: 40px; padding: 4px 12px; font-size: 14px; font-weight: 600; background: var(--riesgo); color: var(--riesgo-t) }
 .punto { margin-top: 10px; font-size: 15px }
 .tiempo-mapa { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px }
 .tiempo-mapa .chico { margin-top: 0 }
@@ -175,6 +175,7 @@ td:first-child, th:first-child { text-align: left; padding-left: 0; white-space:
 
 footer { margin: 44px var(--der) 0 18px; padding-top: 24px; border-top: 1.5px solid var(--linea); font-size: 14.5px; line-height: 1.45; color: var(--tinta2) }
 footer h2 { color: var(--tinta) }
+footer p + h2 { margin-top: 32px }
 footer ul { display: grid; gap: 8px; margin: 12px 0 }
 footer li, footer p { max-width: 70ch }
 footer p + p { margin-top: 8px }

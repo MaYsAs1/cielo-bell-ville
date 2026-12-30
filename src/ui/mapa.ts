@@ -311,6 +311,9 @@ export function seccionMapa(app: App, m: Mapa, v: Vista, ahora: number, col: Col
   const h = app.historia, vivo = m.cuadro === null;
   const [a, b, c] = contar(v.rayos);
   const vistos = minutosVistos(v.rayos, v.t), lapso = `${vivo ? 'últimos ' : ''}${vistos} minutos${vivo ? '' : ' previos'}`;
+  // Un mapa liso parecería un cielo limpio: lo que falta se dice encima
+  const cargando = vivo && (app.rayos.pidiendo || app.ir.pidiendo) && !app.rayos.error && !app.ir.error;
+  const avisosMapa = cargando ? [] : [v.sinRayos ? 'Falta el dato de rayos.' : '', v.ir ? '' : 'Falta la imagen de nubes.'].filter(Boolean);
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const f = h.faltantes, T = h.tiempos;
   const tocar = (ev: PointerEvent) => {
@@ -327,7 +330,7 @@ export function seccionMapa(app: App, m: Mapa, v: Vista, ahora: number, col: Col
     <div class="escalas" role="group" aria-label="Alcance del mapa">${ALCANCES.map((k) => html`<button type="button" aria-pressed=${k === m.alcance} @click=${() => { m.alcance = k; m.tocado = null; app.cambio(); }}>${con(k, 'km')}</button>`)}</div>
     <div class="mapa"><canvas id="mapa" role="img" aria-label=${`Mapa de ${m.alcance} km alrededor de Bell Ville a las ${horaLocal(v.t)}. ${a + b + c} zonas con rayos a menos de 100 km.`} @click=${tocar}></canvas>
       ${vivo ? nothing : html`<p class="cuando"><b>${horaLocal(v.t)}</b> ${edadTexto(v.t, ahora)}</p>`}
-      ${v.sinRayos && !vivo ? html`<p class="hueco">Falta la imagen de rayos de esta hora</p>` : nothing}</div>
+      ${avisosMapa.length ? html`<p class="hueco">${avisosMapa.join(' ')}</p>` : nothing}</div>
     <p class="punto" aria-live="polite">${p ? html`Ese punto está a <b>${con(d, 'km')}</b> ${d! < 1 ? '' : `al ${nombreRumbo((Math.atan2(p.e, p.n) * 180) / Math.PI)}`}.` : 'Tocá el mapa para medir una distancia.'}</p>
     <div class="tiempo-mapa">${h.estado === 'lista' ? html`
         ${quieto ? html`<button type="button" class="chico" aria-label="Cinco minutos antes" @click=${() => ir((m.cuadro ?? T.length - 1) - 1)}>−5 min</button>`
@@ -341,7 +344,7 @@ export function seccionMapa(app: App, m: Mapa, v: Vista, ahora: number, col: Col
     ${h.estado === 'lista' && ahora - h.fin > 10 * MIN ? html`<p class="nota">La animación termina a las ${horaLocal(h.fin)}. <button type="button" class="enlace" @click=${() => void m.pedirHistoria()}>Traer lo nuevo</button></p>` : nothing}
     <ul class="edades"><li><i style="width:12px;height:12px;background:var(--rayo)"></i>Rayos de hace menos de 10 min</li><li><i style="width:10px;height:10px;background:var(--rayo2)"></i>10 a 20</li><li><i style="width:8px;height:8px;background:var(--rayo3)"></i>20 a 30</li></ul>
     <div class="nubes" aria-hidden="true"><i style=${`background:linear-gradient(90deg,${[5, -15, -35, -55, -75].map((t) => css(colorNube(t, col.oscuro))).join()})`}></i><span>sin nube alta</span><span>−35 °C</span><span>−75 °C, muy alta</span></div>
-    ${app.rayos.v && vivo ? procedencia({ tipo: 'med', por: '(rayos) por GOES-19', hora: v.t, ahora, lectura: app.rayos }) : vivo ? falta('rayos', app.rayos)
+    ${app.rayos.v && vivo ? procedencia({ tipo: 'med', por: '(rayos) por GOES-19', hora: v.t, ahora, lectura: app.rayos }) : vivo ? falta('dato de rayos', app.rayos)
       : html`<p class="pro"><i class="t-med"></i><b>Medido</b> (rayos) por GOES-19, ${horaConDia(v.t, ahora)}. Las imágenes de la animación son más chicas y pueden no mostrar algún rayo suelto.</p>`}
     ${v.ir ? procedencia({ tipo: 'med', por: '(infrarrojo) por GOES-19 vía NASA GIBS', hora: v.ir.t, ahora: vivo ? ahora : v.t, ...(vivo ? { lectura: app.ir } : {}) }) : vivo ? falta('imagen infrarroja', app.ir) : html`<p class="falta">No hay infrarrojo para esta hora.</p>`}
     <p class="nota">${vivo && app.nucleos(ahora).some((q) => q.confiable) ? 'Las flechas muestran cuánto avanzaría cada tormenta en 30 minutos. ' : ''}La raya que cruza Bell Ville marca por dónde pasa el corte de arriba. Las nubes altas están corregidas por la mirada oblicua del satélite. No hay radar en este mapa: el servicio abierto que se probó (RainViewer) no cubre esta zona.</p>`;

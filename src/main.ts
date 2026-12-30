@@ -1,4 +1,5 @@
 import { html, render } from 'lit-html';
+import { live } from 'lit-html/directives/live.js';
 import { App } from './app/app';
 import { alturaSol } from './nucleo/astro';
 import { BELL_VILLE } from './nucleo/geo';
@@ -83,6 +84,10 @@ function pintar(): void {
         <section id="validacion">${seccionValidacion()}</section>
       </div>
       <footer id="fuentes">
+        <h2>Datos móviles</h2>
+        <label class="av-op"><input type="checkbox" role="switch" .checked=${live(app.ahorro)} @change=${(x: Event) => app.ponerAhorro((x.target as HTMLInputElement).checked)} />
+          <span>Ahorrar datos</span></label>
+        <p>Abrir la página baja unos 7 MB, casi todo de rayos, y después unos 12 MB por hora mientras la mirás. Con el ahorro son unos 2 MB al abrir y 6 por hora, pero lee los rayos cada 10 minutos en vez de cada minuto, y le falta la media hora anterior. ${app.ahorro && app.vigilando() ? 'Ahora los avisos están prendidos, así que igual los lee cada minuto.' : ''}</p>
         <h2>De dónde sale todo</h2>
         <ul>
           <li><b>Rayos e imágenes de satélite:</b> <a href="https://www.star.nesdis.noaa.gov/goes/">NOAA</a>, GOES-19 (sensores GLM y ABI). El infrarrojo del mapa llega por <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a>, parte de EOSDIS.</li>
