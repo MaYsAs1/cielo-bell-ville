@@ -8,6 +8,7 @@ import { RADIO_DETECCION_KM, detectarRayos, masCercano, validarImagen, type Rast
 import { FormatoInesperado, interpretarListado, leerEventos, type ArchivoGLM } from '../nucleo/glmcrudo';
 import type { Celda } from '../nucleo/nucleos';
 import { HORA, MIN, aSello, deSello } from '../nucleo/tiempo';
+import { guardar, recuperar } from './guardado';
 import { ErrorFuente, mensajeDe, pedir, porTandas } from './red';
 
 export type Origen = 'crudo' | 'imagen';
@@ -61,11 +62,29 @@ export function aCeldas(eventos: readonly Punto[]): Celda[] {
 /* ---------------- Dato crudo ---------------- */
 
 interface Leido extends ArchivoGLM { eventos: Punto[] }
+interface Copia extends ArchivoGLM { pos: Float32Array }
+const CLAVE_LEIDOS = 'rayos-leidos-1';
 
 export class RayosCrudos {
   private leidos = new Map<string, Leido>();
   private fallas = new Map<string, number>();
   private avisoFormato: string | null = null;
+  private previos: Promise<void> | null = null;
+
+  /** Los archivos ya leídos se guardan: recargar la página no vuelve a bajar los 30 minutos (unos 6 MB). */
+  private async recuperarLeidos(): Promise<void> {
+    const g = await recuperar<Copia[]>(CLAVE_LEIDOS);
+    const limite = Date.now() - 40 * MIN;
+    if (!Array.isArray(g?.v)) return;
+    for (const { pos, ...a } of g.v) {
+      if (!(a.fin > limite) || !(pos instanceof Float32Array)) continue;
+      this.leidos.set(a.clave, { ...a, eventos: Array.from({ length: pos.length / 2 }, (_, i) => ({ lat: pos[i * 2]!, lon: pos[i * 2 + 1]! })) });
+    }
+  }
+
+  private guardarLeidos(): Promise<void> {
+    return guardar(CLAVE_LEIDOS, [...this.leidos.values()].map(({ eventos, ...a }): Copia => ({ ...a, pos: Float32Array.from(eventos.flatMap((e) => [e.lat, e.lon])) })));
+  }
 
   private async listar(desde: number): Promise<ArchivoGLM[]> {
     const ahora = Date.now();
@@ -106,9 +125,12 @@ export class RayosCrudos {
     });
   }
 
-  /** Llama a `avance` apenas están los últimos 5 min, y otra vez cuando termina la historia. */
+  /**
+   * Llama a `avance` apenas están los últimos 5 min, y otra vez cuando termina la historia.
+   * Con `minutos` = 5 baja solo eso, pero igual muestra lo que ya tenía leído de los 30 min.
+   */
   async actualizar(minutos: number, avance: (d: DatosRayos) => void): Promise<void> {
-    const lista = await this.listar(Date.now() - (minutos + 4) * MIN);
+    const [lista] = await Promise.all([this.listar(Date.now() - (minutos + 4) * MIN), (this.previos ??= this.recuperarLeidos())]);
     const ultimo = lista[0];
     if (!ultimo) throw new ErrorFuente('NOAA no publicó datos crudos de rayos en la última media hora.');
     const fin = ultimo.fin;
@@ -120,11 +142,15 @@ export class RayosCrudos {
     const d = armar(1);
     if (d.ventanas[0]!.cobertura === 0) throw new ErrorFuente(this.avisoFormato ? `NOAA cambió el formato del archivo de rayos (${this.avisoFormato})` : 'No se pudo bajar ningún archivo crudo de rayos.');
     // Si ya había historia de una pasada anterior, se muestra de entrada
-    const listas = utiles.filter((a) => this.leidos.has(a.clave)).length;
-    avance(listas > POR_VENTANA + 3 ? armar(cuantas) : d);
+    const TODAS = 6;
+    const conPrevio = armar(TODAS);
+    avance(conPrevio.ventanas.slice(1).some((v) => v.cobertura > 0) ? conPrevio : d);
     await porTandas(utiles, 6, (a) => this.leer(a));
-    avance(armar(cuantas));
+    const listo = armar(TODAS);
+    while (listo.ventanas.length > 1 && listo.ventanas.at(-1)!.cobertura === 0) listo.ventanas.pop();
+    avance(listo);
     for (const [k, a] of this.leidos) if (a.fin < fin - 40 * MIN) this.leidos.delete(k);
+    void this.guardarLeidos();
     for (const k of this.fallas.keys()) if (!lista.some((a) => a.clave === k)) this.fallas.delete(k);
   }
 }

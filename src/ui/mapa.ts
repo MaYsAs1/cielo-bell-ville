@@ -321,7 +321,7 @@ export function seccionMapa(app: App, m: Mapa, v: Vista, ahora: number, col: Col
   const ir = (i: number) => { m.parar(); m.cuadro = Math.max(0, Math.min(T.length - 1, i)); app.cambio(); };
   const p = m.tocado, d = p && Math.hypot(p.e, p.n);
   return html`<div class="cab"><h2>Visto desde arriba</h2>
-      <p class="bajada">${!vistos ? 'No hay dato de rayos para mostrar en el mapa.'
+      <p class="bajada">${!vistos ? (vivo && !app.rayos.v && !app.rayos.error ? 'Buscando rayos…' : 'No hay dato de rayos para mostrar en el mapa.')
         : a + b + c === 0 ? (v.sinRayos ? 'El dato de rayos está incompleto.' : `Sin rayos detectados a menos de ${con(100, 'km')} en los ${lapso}.`)
         : html`Zonas con rayos en los ${lapso}: <b>${a}</b> a menos de 10 km, <b>${b}</b> entre 10 y 50, <b>${c}</b> entre 50 y 100. Cada zona es una celda del sensor, de unos 8 por 10 km.`}</p></div>
     <div class="escalas" role="group" aria-label="Alcance del mapa">${ALCANCES.map((k) => html`<button type="button" aria-pressed=${k === m.alcance} @click=${() => { m.alcance = k; m.tocado = null; app.cambio(); }}>${con(k, 'km')}</button>`)}</div>
