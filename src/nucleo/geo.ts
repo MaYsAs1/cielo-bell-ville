@@ -153,6 +153,29 @@ export interface GeometriaImagen {
   oy: number;
 }
 
+/**
+ * Ajuste refinado para las imágenes SSA de 1800x1080, cruzando la imagen infrarroja con el dato
+ * crudo del canal 13 (ABI-L2-CMIPF, 30/12/2026 03:10 y 05:10 UTC). Correlación 0,979 contra 0,945
+ * del ajuste inicial. La grilla de NOAA usa la longitud nominal -75,0 aunque el satélite esté en -75,2.
+ * Error residual: menos de medio píxel (unos 2 km).
+ */
+export const SSA: GeometriaImagen = {
+  ancho: 1800, alto: 1080, lonSat: -75, paso: 112e-6, ox: 472.2, oy: -330.3,
+};
+
+/** La misma geometría para las versiones reducidas (900x540, 450x270). */
+export function escalar(g: GeometriaImagen, f: number): GeometriaImagen {
+  // Los centros de píxel se corren medio píxel al reducir
+  return { ...g, ancho: g.ancho * f, alto: g.alto * f, paso: g.paso / f, ox: (g.ox + 0.5) * f - 0.5, oy: (g.oy + 0.5) * f - 0.5 };
+}
+
+/**
+ * Los rayos de la imagen están dibujados donde el satélite ve el tope de la nube, no sobre el suelo.
+ * Comparando 41 imágenes con las posiciones crudas del GLM, 12 km es la altura que los devuelve a su
+ * lugar (resto: 0,2 píxeles). Sin esto las distancias salen corridas unos 8 a 10 km.
+ */
+export const ALTURA_RAYOS_M = 12000;
+
 /** Ajuste a ojo entregado con el pedido, con límites provinciales (error declarado 10 a 15 km). */
 export const SSA_INICIAL: GeometriaImagen = {
   ancho: 1800, alto: 1080, lonSat: -75.2, paso: 112e-6, ox: 468.7, oy: -329.7,

@@ -57,6 +57,17 @@ export const RADIO_LLEGADA_KM = 10;
 /** Más allá de esto no se da hora: las tormentas nacen y mueren antes. */
 export const HORIZONTE_MIN = 60;
 
+/** Núcleos más lejanos no se siguen. */
+export const SEGUIR_HASTA_KM = 130;
+/**
+ * Márgenes que se suman a la hora estimada, en minutos. Son asimétricos porque la actividad suele llegar
+ * antes de lo calculado: la tormenta, además de moverse, se expande. Se calibraron con la tormenta del
+ * 30/12/2026 (herramientas/retroprueba.ts); es una sola noche, así que valen como orientación.
+ */
+const MARGEN_ANTES = 20;
+const MARGEN_DESPUES = 8;
+/** Con un margen más ancho que esto la hora no sirve y no se da. */
+const ANCHO_MAX_MIN = 60;
 const UNION_KM = 9;
 
 export function agrupar(celdas: Celda[], unionKm = UNION_KM, minimo = 3): Nucleo[] {
@@ -177,6 +188,9 @@ function correr(ahora: Float32Array, antes: Float32Array, nuc: Nucleo, maxKm: nu
 }
 
 const VEL_MAX = 110; // km/h
+const SIGMA_MIN = 8;
+/** km/h de diferencia entre métodos a partir de la cual el seguimiento es dudoso. */
+const DESACUERDO_MAX = 18;
 const mov = (ve: number, vn: number, sigma: number): Movimiento => ({
   ve, vn, kmh: Math.hypot(ve, vn), hacia: ((Math.atan2(ve, vn) * 180) / Math.PI + 360) % 360, sigma,
 });
@@ -245,10 +259,9 @@ export function estimarLlegada(nuc: Nucleo, m: Movimiento | null, confiable: boo
   const llegan = pruebas.filter((p) => p.min.min !== null).map((p) => p.min.min!);
   const central = pruebas[0]!.min.min;
   if (central !== null && llegan.length >= 7) {
-    // La detección tiene 5 min de acumulación: el margen nunca es menor
-    const desde = Math.max(0, Math.min(...llegan) - 5);
-    const hasta = Math.max(...llegan) + 5;
-    if (hasta - desde > 45) return { tipo: 'sin-estimar', motivo: 'Podría llegar, pero el margen de error es demasiado grande para dar una hora.' };
+    const desde = Math.max(0, Math.min(...llegan) - MARGEN_ANTES);
+    const hasta = Math.max(...llegan) + MARGEN_DESPUES;
+    if (hasta - desde > ANCHO_MAX_MIN) return { tipo: 'sin-estimar', motivo: 'Podría llegar, pero el margen de error es demasiado grande para dar una hora.' };
     return { tipo: 'llega', desde: t + desde * 60_000, hasta: t + hasta * 60_000, central: t + central * 60_000 };
   }
   if (llegan.length) return { tipo: 'sin-estimar', motivo: 'Podría pasar cerca, pero no se puede asegurar que llegue.' };
@@ -256,33 +269,55 @@ export function estimarLlegada(nuc: Nucleo, m: Movimiento | null, confiable: boo
   return acerca ? { tipo: 'pasa-lejos', minimaKm: pruebas[0]!.min.minimaKm } : { tipo: 'se-aleja' };
 }
 
+interface Correlacion { ve: number; vn: number; disp: number; r: number; k: number }
+
+function porCorrelacion(cuadros: Cuadro[], campos: Float32Array[], nuc: Nucleo): Correlacion | null {
+  const vs: { ve: number; vn: number; r: number }[] = [];
+  for (let k = 1; k < cuadros.length; k++) {
+    const dtH = (cuadros[0]!.t - cuadros[k]!.t) / 3_600_000;
+    if (dtH < 9 / 60 || dtH > 21 / 60) continue;
+    const d = correr(campos[0]!, campos[k]!, nuc, VEL_MAX * dtH);
+    if (d && d.r > 0.4) vs.push({ ve: d.e / dtH, vn: d.n / dtH, r: d.r });
+  }
+  if (vs.length < 2) return null;
+  const sr = vs.reduce((s, v) => s + v.r, 0);
+  const ve = vs.reduce((s, v) => s + v.ve * v.r, 0) / sr;
+  const vn = vs.reduce((s, v) => s + v.vn * v.r, 0) / sr;
+  return { ve, vn, r: sr / vs.length, k: vs.length, disp: Math.sqrt(vs.reduce((s, v) => s + (v.ve - ve) ** 2 + (v.vn - vn) ** 2, 0) / vs.length) };
+}
+
+/** Radio de la zona cuyo movimiento conjunto se mide. */
+const ZONA_KM = 150;
+
 /** `cuadros` del más nuevo al más viejo. */
 export function seguir(cuadros: Cuadro[]): NucleoSeguido[] {
   const actual = cuadros[0];
   if (!actual) return [];
-  const historia = cuadros.map((c) => ({ t: c.t, nucleos: agrupar(c.celdas) }));
-  const campos = cuadros.map((c) => rejilla(c.celdas));
+  const lejos = SEGUIR_HASTA_KM + 100;
+  const cs = cuadros.map((c) => ({ t: c.t, celdas: c.celdas.filter((q) => Math.hypot(q.e, q.n) < lejos) }));
+  const historia = cs.map((c) => ({ t: c.t, nucleos: agrupar(c.celdas) }));
+  const campos = cs.map((c) => rejilla(c.celdas));
+  const zona = cs[0]!.celdas.filter((c) => Math.hypot(c.e, c.n) < ZONA_KM);
+  const regional = zona.length >= 12 ? porCorrelacion(cs, campos, resumir(zona)) : null;
   return historia[0]!.nucleos.map((nuc) => {
-    const vs: { ve: number; vn: number; r: number }[] = [];
-    for (let k = 1; k < cuadros.length; k++) {
-      const dtH = (actual.t - cuadros[k]!.t) / 3_600_000;
-      if (dtH < 9 / 60 || dtH > 21 / 60) continue;
-      const d = correr(campos[0]!, campos[k]!, nuc, VEL_MAX * dtH);
-      if (d && d.r > 0.45) vs.push({ ve: d.e / dtH, vn: d.n / dtH, r: d.r });
-    }
+    const base = { ...nuc, movimiento: null, confiable: false };
+    // Lejos no hace falta: no llegaría dentro del horizonte
+    if (nuc.cercaKm > SEGUIR_HASTA_KM) return { ...base, llegada: { tipo: 'sin-estimar', motivo: 'Está demasiado lejos para estimar si llega.' } };
+    const propio = porCorrelacion(cs, campos, nuc);
+    const guia = propio ?? regional;
+    const cen = guia && porCentroides(nuc, historia, guia);
+    // Se juntan los métodos disponibles; la incertidumbre es lo que se contradicen entre sí
+    const metodos = [propio && { ...propio, w: propio.r }, regional && { ...regional, w: regional.r }, cen && { ve: cen.ve, vn: cen.vn, w: 0.4 }].filter((m) => !!m);
     let movimiento: Movimiento | null = null;
     let confiable = false;
-    if (vs.length >= 2) {
-      const sr = vs.reduce((s, v) => s + v.r, 0);
-      const ve = vs.reduce((s, v) => s + v.ve * v.r, 0) / sr;
-      const vn = vs.reduce((s, v) => s + v.vn * v.r, 0) / sr;
-      const disp = Math.sqrt(vs.reduce((s, v) => s + (v.ve - ve) ** 2 + (v.vn - vn) ** 2, 0) / vs.length);
-      const cen = porCentroides(nuc, historia, { ve, vn });
-      const desacuerdo = cen ? Math.hypot(cen.ve - ve, cen.vn - vn) : Infinity;
-      const f = cen ? 0.65 : 1;
-      movimiento = mov(f * ve + (1 - f) * (cen?.ve ?? 0), f * vn + (1 - f) * (cen?.vn ?? 0), Math.max(8, disp, cen ? desacuerdo / 2 : 15));
-      confiable = vs.length >= 2 && !!cen && desacuerdo < 22 && disp < 18 && movimiento.kmh > 8;
+    if (metodos.length >= 2) {
+      const sw = metodos.reduce((s, m) => s + m.w, 0);
+      const ve = metodos.reduce((s, m) => s + m.ve * m.w, 0) / sw;
+      const vn = metodos.reduce((s, m) => s + m.vn * m.w, 0) / sw;
+      const desacuerdo = Math.max(...metodos.map((m) => Math.hypot(m.ve - ve, m.vn - vn)));
+      movimiento = mov(ve, vn, Math.max(SIGMA_MIN, desacuerdo));
+      confiable = desacuerdo < DESACUERDO_MAX && (propio?.disp ?? 0) < 20 && (regional?.disp ?? 0) < 20 && movimiento.kmh > 8;
     }
-    return { ...nuc, movimiento, confiable, llegada: estimarLlegada(nuc, movimiento, confiable, actual.t) };
+    return { ...base, movimiento, confiable, llegada: estimarLlegada(nuc, movimiento, confiable, actual.t) };
   });
 }
