@@ -1,0 +1,42 @@
+/** Interruptor de los avisos de rayos, con sus límites a la vista, y el cartel que aparece arriba cuando hay uno. */
+import { html, nothing, type TemplateResult } from 'lit-html';
+import { live } from 'lit-html/directives/live.js';
+import type { Avisos } from '../app/avisos';
+import { juntar } from './piezas';
+import './avisos.css';
+
+/** Va antes de <main>. La zona existe siempre, vacía: si no, los lectores de pantalla no anuncian lo que aparece. */
+export function cartel(a: Avisos): TemplateResult {
+  const v = a.visible;
+  return html`<div class="cartel" role="alert">${v ? html`<div>
+      <p><b>${juntar(v.titulo)}</b> ${juntar(v.texto)}</p>
+      <button type="button" @click=${() => a.cerrar()}>Entendido</button></div>` : nothing}</div>`;
+}
+
+const casilla = (texto: string, puesta: boolean, cambiar: (si: boolean) => void) => html`<label class="av-op">
+  <input type="checkbox" .checked=${live(puesta)} @change=${(e: Event) => cambiar((e.target as HTMLInputElement).checked)} /><span>${texto}</span></label>`;
+
+function permiso(a: Avisos): string | null {
+  if (a.permiso === 'denied') return 'Este navegador tiene bloqueadas las notificaciones de la página. El aviso se va a ver y oír solo acá adentro. Se desbloquean en los permisos del sitio.';
+  if (a.permiso === 'no-hay') return 'Este navegador no deja mandar notificaciones. El aviso se va a ver y oír solo acá adentro.';
+  if (a.permiso === 'default') return 'Falta el permiso para mandar notificaciones. Sin él, el aviso se ve y se oye solo acá adentro.';
+  return null;
+}
+
+export function seccionAvisos(a: Avisos): TemplateResult {
+  const p = a.prendido ? permiso(a) : null;
+  return html`<h2>Avisos</h2>
+    <label class="av-op av-prin"><input type="checkbox" role="switch" .checked=${live(a.prendido)} @change=${(e: Event) => void a.prender((e.target as HTMLInputElement).checked)} />
+      <span>Avisarme si hay rayos a menos de 30\u00a0km <small>Con la página abierta</small></span></label>
+    <p class="nota"><b>No es una alerta oficial y puede no llegar.</b> Funciona solo mientras la página está abierta. Si el teléfono la suspende, con la pantalla apagada o al usar otra aplicación, no avisa. El dato del satélite además llega con unos minutos de atraso.</p>
+    ${a.prendido ? html`
+      ${p ? html`<p class="falta">${p}</p>` : nothing}
+      <div class="av-ops">
+        ${casilla('Con sonido', a.sonido, (si) => a.opcion('sonido', si))}
+        ${a.puedeVibrar ? casilla('Con vibración', a.vibracion, (si) => a.opcion('vibracion', si)) : nothing}
+        ${a.puedePantalla ? casilla('Mantener la pantalla prendida (gasta batería)', a.pantalla, (si) => void a.dejarPantalla(si)) : nothing}
+      </div>
+      ${a.sonido && !a.sonidoListo ? html`<p class="nota">Para que pueda sonar, tocá la página una vez después de abrirla.</p>` : nothing}
+      <button type="button" class="chico" @click=${() => a.probar()}>Probar el aviso</button>
+      <p class="nota">Avisa cuando aparecen rayos a menos de 30\u00a0km, de nuevo si caen a menos de 10\u00a0km, y si se queda sin datos por más de 10\u00a0minutos. No avisa cuando se van.</p>` : nothing}`;
+}

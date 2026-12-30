@@ -6,7 +6,7 @@ Página del tiempo para Bell Ville, Córdoba. Muestra dónde está el rayo más 
 
 ## Cómo correrlo
 
-Necesita Node 22 o más nuevo. No usa claves ni servicios pagos.
+Necesita Node 22.19 o más nuevo. No usa claves ni servicios pagos.
 
 ```sh
 npm install

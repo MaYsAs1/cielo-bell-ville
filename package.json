@@ -4,9 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Página meteorológica local para Bell Ville, Córdoba, Argentina",
+  "engines": { "node": ">=22.19" },
   "scripts": {
+    "dev": "vite",
+    "start": "vite build && vite preview",
+    "build": "npm run tipos && vite build",
     "test": "vitest run",
-    "tipos": "tsc"
+    "tipos": "tsc && tsc -p worker",
+    "worker": "vite build && node --env-file=worker/local.env node_modules/wrangler/bin/wrangler.js dev"
   },
   "dependencies": {
     "lit-html": "^3.3.3"

@@ -1,8 +1,12 @@
 import { html, render } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { App } from './app/app';
+import { Avisos } from './app/avisos';
+import { registrarPWA } from './app/pwa';
 import { alturaSol } from './nucleo/astro';
 import { BELL_VILLE } from './nucleo/geo';
+import { aeropuertos } from './ui/aeropuertos';
+import { cartel, seccionAvisos } from './ui/avisos';
 import { encabezado, superficie } from './ui/cielo';
 import { aplicar, colores, type Colores } from './ui/color';
 import { capas, dibujarCorte, explicacion } from './ui/corte';
@@ -12,21 +16,29 @@ import { indice } from './ui/indice';
 import { Mapa, seccionMapa } from './ui/mapa';
 import { seccionRepeticion, seccionValidacion } from './ui/repeticion';
 import { seguimiento } from './ui/seguimiento';
+import { barra, crearTrueno, seccionTrueno } from './ui/trueno';
 
 const raiz = document.getElementById('app')!;
 raiz.textContent = '';
 
 let pendiente = 0;
 const app = new App(() => {
+  // Acá y no en pintar(): requestAnimationFrame no corre con la página en segundo plano
+  avisos.revisar(app.estado(Date.now()), Date.now());
   pendiente ||= requestAnimationFrame(pintar);
 });
+
+const trueno = crearTrueno(() => app.cambio(), () => app.suelo(Date.now()).t);
+const avisos = new Avisos(() => app.cambio(), () => void app.rayos.pedir());
+app.vigilando = () => avisos.prendido;
 
 const mapa = new Mapa(app, 'mapa', () => app.historia.tiempos);
 const mapaRep = new Mapa(app, 'mapa-rep', () => app.repeticion.tiempos);
 
 const SECCIONES = [
   ['planta', 'Mapa'], ['seguimiento', 'Hacia dónde van'], ['horas', '48 horas'], ['dias', '7 días'], ['indice', 'Índice de tormenta'],
-  ['modelos', 'Comparar modelos'], ['ensamble', 'Rango probable'], ['normal', 'Lo normal'], ['sol', 'Sol y luna'], ['aire', 'Aire y UV'],
+  ['trueno', 'Medir un trueno'], ['avisos', 'Avisos'],
+  ['modelos', 'Comparar modelos'], ['ensamble', 'Rango probable'], ['aeropuertos', 'Aeropuertos'], ['normal', 'Lo normal'], ['sol', 'Sol y luna'], ['aire', 'Aire y UV'],
   ['repeticion', 'La tormenta del 30/12'], ['validacion', 'Dónde falla'], ['leer', 'Cómo leer el corte'], ['fuentes', 'Fuentes'],
 ] as const;
 
@@ -42,7 +54,7 @@ function pintar(): void {
   col = colores(alturaSol(ahora, BELL_VILLE), nube);
   aplicar(col);
   const vista = mapa.vista(ahora);
-  render(html`<main>
+  render(html`${cartel(avisos)}<main>
     <section id="cielo" aria-label="Estado ahora">
       ${encabezado(app, e, ahora)}
       ${capas(app, corte)}
@@ -66,11 +78,18 @@ function pintar(): void {
         <section id="indice">${indice(app, e, ahora)}</section>
       </div>
       <div class="par">
+        <section id="trueno">${seccionTrueno(trueno, ahora)}</section>
+        <section id="avisos">${seccionAvisos(avisos)}</section>
+      </div>
+      <div class="par">
         <section id="modelos" data-extra="modelos">${modelos(app.extras, ahora)}</section>
         <section id="ensamble" data-extra="ensamble">${ensamble(app.extras, ahora)}</section>
       </div>
       <div class="par">
-        <section id="normal" data-extra="normal">${normal(app.extras, app.pronostico, ahora)}</section>
+        <div>
+          <section id="aeropuertos">${aeropuertos(app.metar, ahora)}</section>
+          <section id="normal" data-extra="normal">${normal(app.extras, app.pronostico, ahora)}</section>
+        </div>
         <div>
           <section id="sol" data-extra="sol">${sol(app.extras, app.pronostico, ahora)}</section>
           <section id="aire" data-extra="aire">${aire(app.extras, ahora)}</section>
@@ -87,12 +106,13 @@ function pintar(): void {
         <h2>Datos móviles</h2>
         <label class="av-op"><input type="checkbox" role="switch" .checked=${live(app.ahorro)} @change=${(x: Event) => app.ponerAhorro((x.target as HTMLInputElement).checked)} />
           <span>Ahorrar datos</span></label>
-        <p>Abrir la página baja unos 7 MB, casi todo de rayos, y después unos 12 MB por hora mientras la mirás. Con el ahorro son unos 2 MB al abrir y 6 por hora, pero lee los rayos cada 10 minutos en vez de cada minuto, y le falta la media hora anterior. ${app.ahorro && app.vigilando() ? 'Ahora los avisos están prendidos, así que igual los lee cada minuto.' : ''}</p>
+        <p>Abrir la página baja unos 6,5 MB, casi todo de rayos, y después unos 12 MB por hora mientras la mirás. Con el ahorro son unos 2 MB al abrir y 6 por hora, pero lee los rayos cada 10 minutos en vez de cada minuto, y le falta la media hora anterior. ${app.ahorro && app.vigilando() ? 'Ahora los avisos están prendidos, así que igual los lee cada minuto.' : ''}</p>
         <h2>De dónde sale todo</h2>
         <ul>
           <li><b>Rayos e imágenes de satélite:</b> <a href="https://www.star.nesdis.noaa.gov/goes/">NOAA</a>, GOES-19 (sensores GLM y ABI). El infrarrojo del mapa llega por <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a>, parte de EOSDIS.</li>
           <li><b>Pronóstico y valores actuales:</b> <a href="https://open-meteo.com/">datos de Open-Meteo.com</a>, licencia <a href="https://creativecommons.org/licenses/by/4.0/deed.es">CC BY 4.0</a>, con modelos de NOAA (GFS), ECMWF y DWD (ICON).</li>
           <li><b>Aire, UV y valores normales:</b> CAMS y ERA5, de Copernicus y ECMWF, vía Open-Meteo.</li>
+          <li><b>Aeropuertos:</b> informes METAR, vía <a href="https://aviationweather.gov/">aviationweather.gov</a> (NOAA).</li>
           <li><b>Mapa:</b> Natural Earth (dominio público) y <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).</li>
           <li><b>Radar:</b> no hay. El servicio abierto que se probó (RainViewer) no cubre Bell Ville.</li>
         </ul>
@@ -100,7 +120,7 @@ function pintar(): void {
       </footer>
     </div>
   </main>
-  <div class="barra"><p>No reemplaza las alertas oficiales del SMN. <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">Ver smn.gob.ar</a></p></div>`, raiz);
+  ${barra(trueno, e, ahora)}`, raiz);
   app.extras.observar(raiz);
   const tSuelo = app.suelo(ahora).t ?? corte?.perfil[0]?.t ?? null;
   dibujarCorte(app, corte, tSuelo, col);
@@ -124,5 +144,6 @@ app.empezar();
 window.addEventListener('resize', app.cambio);
 void document.fonts.ready.then(app.cambio);
 setInterval(() => { app.latido(); app.cambio(); }, 15_000);
+registrarPWA(() => trueno.midiendo || avisos.prendido);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { app.latido(); app.cambio(); } });
 window.addEventListener('online', () => { for (const f of app.fuentes) if (f.error) void f.pedir(); });

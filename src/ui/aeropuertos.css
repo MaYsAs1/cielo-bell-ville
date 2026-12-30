@@ -1,0 +1,10 @@
+.ap { margin-top: 14px }
+.ap li { padding: 12px 0 16px; border-top: 1px solid var(--linea) }
+.ap-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 7px }
+.ap-cab small { margin-left: 9px; font-size: 14px; font-weight: 450; color: var(--tinta2) }
+.ap-temp { font-size: 22px; line-height: 1.2; font-weight: 600; font-stretch: 90% }
+.ap-tormenta { margin-bottom: 7px; font-weight: 560 }
+.ap-tormenta .sello { margin-right: 3px }
+.ap-crudo { margin-top: 7px; font-size: 12.5px; line-height: 1.4; color: var(--tinta2); overflow-wrap: anywhere }
+.ap-crudo code { font-family: ui-monospace, Menlo, Consolas, monospace }
+.ap .pro { margin-top: 7px }

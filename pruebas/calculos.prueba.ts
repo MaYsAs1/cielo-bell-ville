@@ -183,5 +183,17 @@ describe('METAR', () => {
     expect(m.tormenta).toBe(false);
     expect(m.sinTraducir).toEqual(['XYZ']);
   });
+  it('informes reales mal escritos no pierden la nube de tormenta', () => {
+    for (const nube of ['FE050CB', 'FEW45CB', '//////CB']) expect(traducirMetar(`SANT 300500Z 18010KT 9999 ${nube} 25/18 Q1010`, ref)!.tormenta).toBe(true);
+    expect(traducirMetar('SAOU 300500Z 18010KT 9999 FEW45CB 25/18 Q1010', ref)!.nubes[0]).toMatch(/1\.370 m/);
+  });
+  it('tormenta reciente, género, nubes en torre, cielo tapado y rocío de un dígito', () => {
+    expect(traducirFenomeno('RETS')).toBe('hubo tormenta hace menos de una hora');
+    expect(traducirFenomeno('BLDU')).toBe('polvo levantado por el viento');
+    const m = traducirMetar('SAWG 300500Z 18010KT 0300 FG VV/// BKN054TCU 24/1 Q1010', ref)!;
+    expect(m.nubes[0]).toBe('cielo tapado, no se ven las nubes');
+    expect(m.nubes[1]).toMatch(/^cielo casi cubierto por nubes en forma de torre/);
+    expect([m.temperatura, m.rocio]).toEqual([24, 1]);
+  });
   it('basura devuelve null', () => expect(traducirMetar('nada', ref)).toBeNull());
 });

@@ -2,8 +2,8 @@
 @font-face { font-family: Archivo; src: url(/fuentes-letra/archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap }
 @font-face { font-family: Manuale; font-style: italic; src: url(/fuentes-letra/manuale.woff2) format("woff2"); font-weight: 300 800; font-display: swap }
 * { box-sizing: border-box; margin: 0 }
-html { -webkit-text-size-adjust: 100%; background: var(--hondo, #0b100a); scroll-padding-bottom: 80px }
-:root { --regla: 46px; --borde: 59px; --der: 14px; --km: 24px; --barra: 58px }
+html { -webkit-text-size-adjust: 100%; background: var(--hondo, #0b100a); scroll-padding-bottom: 130px }
+:root { --regla: 46px; --borde: 59px; --der: 14px; --km: 24px; --barra: 64px }
 body { font-family: Archivo, system-ui, sans-serif; font-size: 16px; line-height: 1.42; color: var(--tinta, #ecefe2); background: var(--hondo, #0b100a); font-variant-numeric: lining-nums; overflow-x: hidden }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0 }
 ul, ol { list-style: none }
@@ -191,7 +191,7 @@ footer p + p { margin-top: 8px }
   .dias li { grid-template-columns: 96px 1fr 58px 40px }
 }
 @media (min-width: 900px) {
-  :root { --regla: 60px; --borde: 80px; --der: 32px; --barra: 48px }
+  :root { --regla: 60px; --borde: 80px; --der: 32px; --barra: 56px }
   body { font-size: 16.5px }
   .estado { padding: 12px 32px 0 var(--borde) }
   .estado .tope { font-size: 15px }

@@ -15,7 +15,9 @@ export async function pedir(url: string, o: RequestInit & { limiteMs?: number } 
     if (r.ok) return r;
     if (r.status === 429) throw new ErrorFuente('Se alcanzó el límite de consultas de la fuente.', Number(r.headers.get('retry-after')) * 1000 || undefined);
     if (r.status === 404) throw new ErrorFuente('La fuente no tiene ese dato publicado.');
-    throw new ErrorFuente(`La fuente respondió con error ${r.status}.`);
+    // /api/ explica en castellano qué pasó con la fuente
+    const propio = url.startsWith('/api/') ? ((await r.json().catch(() => null)) as { error?: string } | null)?.error : undefined;
+    throw new ErrorFuente(propio ?? `La fuente respondió con error ${r.status}.`);
   } catch (e) {
     if (e instanceof ErrorFuente) throw e;
     if (c.signal.aborted) throw new ErrorFuente('La fuente tardó demasiado en responder.');

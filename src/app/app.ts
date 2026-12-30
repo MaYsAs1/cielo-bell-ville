@@ -1,6 +1,7 @@
 import { pedirIR, type CampoIR } from '../fuentes/infrarrojo';
 import { indiceHora, pedirPerfil, pedirPronostico, type PerfilGFS, type Pronostico } from '../fuentes/openmeteo';
 import { RayosCrudos, rayosPorImagen, type DatosRayos } from '../fuentes/rayos';
+import { pedirMetar, type InformeMetar } from '../fuentes/metar';
 import { mensajeDe } from '../fuentes/red';
 import { armarCorte, type Corte } from '../nucleo/corte';
 import { COBERTURA_MINIMA, evaluar, type EstadoAhora } from '../nucleo/estado';
@@ -27,6 +28,7 @@ export class App {
   readonly rayos: Fuente<DatosRayos>;
   readonly perfil: Fuente<PerfilGFS>;
   readonly ir: Fuente<CampoIR>;
+  readonly metar: Fuente<InformeMetar>;
   readonly historia: Historia;
   readonly extras: Extras;
   readonly repeticion: Repeticion;
@@ -67,6 +69,10 @@ export class App {
       clave: 'ir', cada: 5 * MIN, hora: (c) => c.t,
       pedir: async (listo) => listo(await pedirIR(null, RADIO_IR, this.ir.v)),
     }, cambio);
+    this.metar = new Fuente<InformeMetar>({
+      clave: 'metar', cada: 10 * MIN, hora: (m) => m.pedido,
+      pedir: async (listo) => listo(await pedirMetar()),
+    }, cambio);
   }
 
   /** Ahorro de datos: los rayos se leen cada 10 min y no se baja la media hora anterior */
@@ -78,7 +84,7 @@ export class App {
   }
 
   get fuentes(): Fuente<never>[] {
-    return [this.rayos, this.pronostico, this.perfil, this.ir] as unknown as Fuente<never>[];
+    return [this.rayos, this.pronostico, this.perfil, this.ir, this.metar] as unknown as Fuente<never>[];
   }
 
   estado(ahora: number): EstadoAhora {

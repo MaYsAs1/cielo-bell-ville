@@ -42,13 +42,13 @@ export function traducirFenomeno(g: string): string | null {
   if (desc === 'TS') {
     const fuerza = mod === '+' ? ' fuerte' : mod === '-' ? ' débil' : '';
     // En el código, + y - califican a la precipitación, no a la tormenta.
-    texto = partes.length ? `tormenta con ${partes[0]}${fuerza}${partes.length > 1 ? ` y ${lista(partes.slice(1))}` : ''}` : 'tormenta sin lluvia en la estación';
+    texto = partes.length ? `tormenta con ${partes[0]}${fuerza}${partes.length > 1 ? ` y ${lista(partes.slice(1))}` : ''}` : reciente ? 'tormenta' : 'tormenta sin lluvia en la estación';
   } else if (desc === 'SH') {
     const f = mod === '+' ? ' fuertes' : mod === '-' ? ' débiles' : '';
     texto = partes.length ? `chaparrones${f} de ${lista(partes)}` : 'chaparrones';
   } else {
     const f = mod === '+' ? ' fuerte' : mod === '-' ? ' débil' : '';
-    texto = `${partes[0]}${f}${partes.length > 1 ? ` y ${lista(partes.slice(1))}` : ''}${desc ? ` ${DESCRIPTOR[desc]}` : ''}`;
+    texto = `${partes[0]}${f}${partes.length > 1 ? ` y ${lista(partes.slice(1))}` : ''}${desc ? ` ${cuerpo.startsWith('DU') ? DESCRIPTOR[desc]!.replace('ada por', 'ado por') : DESCRIPTOR[desc]}` : ''}`;
   }
   if (mod === 'VC') texto = desc === 'TS' && !partes.length ? 'tormenta en los alrededores' : `${texto} en los alrededores`;
   return reciente ? `hubo ${texto} hace menos de una hora` : texto;
@@ -92,14 +92,17 @@ export function traducirMetar(crudo: string, horaRef: number): Metar | null {
       if (r.visibilidad) r.visibilidad += ` (${metros(+m[1]!)} en un sector)`;
     } else if (/^R\d{2}[LCR]?\//.test(x)) {
       continue; // alcance visual en pista: solo sirve a la aviación
-    } else if ((m = /^(FEW|SCT|BKN|OVC|VV)(\d{3}|\/{3})(CB|TCU|\/{3})?$/.exec(x))) {
+    } else if ((m = /^(FEW|SCT|BKN|OVC|VV)(\d{2,3}|\/{3})(CB|TCU|\/{3})?$/.exec(x))) {
       const alt = m[2] === '///' ? '' : ` a ${(Math.round((+m[2]! * 30.48) / 10) * 10).toLocaleString('es-AR')} m`;
       const tipo = m[3] === 'CB' ? ' de tormenta (cumulonimbus)' : m[3] === 'TCU' ? ' en forma de torre (cúmulos en desarrollo)' : '';
-      r.nubes.push(`${COBERTURA[m[1]!]}${tipo}${alt}`);
+      // "cielo casi cubierto" necesita "por nubes" para poder decir de qué tipo
+      const por = tipo && /^(BKN|OVC)$/.test(m[1]!) ? ' por nubes' : '';
+      if (m[1] === 'VV') r.nubes.push(alt ? `cielo tapado: hacia arriba se ve hasta${alt.slice(2)}` : 'cielo tapado, no se ven las nubes');
+      else r.nubes.push(`${COBERTURA[m[1]!]}${por}${tipo}${alt}`);
       if (m[3] === 'CB') r.tormenta = true;
     } else if (/^(NSC|NCD|SKC|CLR)$/.test(x)) {
       r.nubes.push('sin nubes importantes');
-    } else if ((m = /^(M?\d{2})\/(M?\d{2}|\/\/)?$/.exec(x))) {
+    } else if ((m = /^(M?\d{1,2})\/(M?\d{1,2}|\/\/)?$/.exec(x))) {
       const n = (s: string) => (s.startsWith('M') ? -+s.slice(1) : +s);
       r.temperatura = n(m[1]!);
       if (m[2] && m[2] !== '//') r.rocio = n(m[2]);
@@ -112,7 +115,11 @@ export function traducirMetar(crudo: string, horaRef: number): Metar | null {
       if (f) {
         r.fenomenos.push(f);
         if (/TS/.test(x) && !x.startsWith('RE')) r.tormenta = true;
-      } else r.sinTraducir.push(x);
+      } else {
+        // Errores de tipeo reales ("FE050CB", "//////CB"): la nube de tormenta no se puede perder
+        if (/CB$/.test(x)) r.tormenta = true;
+        r.sinTraducir.push(x);
+      }
     }
   }
   return r;
