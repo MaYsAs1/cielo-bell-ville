@@ -29,7 +29,10 @@ export const techo = (c: Corte | null) => Math.max(12.2, c?.tropo ? c.tropo.z / 
 interface Etiqueta { z: number; clase: string; que: Trozo }
 
 function etiquetas(app: App, c: Corte | null): Etiqueta[] {
-  if (!c || !c.perfil.length) return [];
+  if (!c || !c.perfil.length) {
+    // Un corte vacío parecería un cielo limpio: hay que decir que falta el dato
+    return [{ z: 6300, clase: 'izq duda', que: app.perfil.pidiendo && !app.perfil.v ? 'Buscando el perfil de la atmósfera…' : html`<b>Falta el perfil de la atmósfera:</b> no se puede dibujar si hay nube ni a qué altura` }];
+  }
   const out: Etiqueta[] = [];
   const rt = rangoTope(c);
   if (c.tope?.tipo === 'nube') out.push({ z: c.tope.z, clase: 'izq', que: html`Tope de la nube, ${valor('est', rt!)}` });
