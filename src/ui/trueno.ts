@@ -147,7 +147,7 @@ export function barra(t: Trueno, e: EstadoAhora, ahora: number): TemplateResult 
     ${t.fase ? panel(t, e, ahora) : nothing}
     ${ms !== null ? tira(t, ms, e) : nothing}
     <div class="barra">
-      <p>No reemplaza las alertas oficiales del SMN. <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">Ver alertas</a></p>
+      <p>No reemplaza las alertas oficiales del SMN. <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">smn.gob.ar</a></p>
       <button type="button" id="tr-vi" class="vi" @pointerdown=${vi} @keydown=${vi} @click=${vi}>${t.midiendo ? 'Vi otro relámpago' : 'Vi un relámpago'}</button>
       <button type="button" @pointerdown=${oi} @keydown=${oi} @click=${oi}>${t.midiendo ? 'Oí el trueno' : ms ? 'Oí otro trueno' : 'Oí un trueno'}</button>
     </div>

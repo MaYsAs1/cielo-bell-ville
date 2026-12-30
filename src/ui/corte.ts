@@ -107,7 +107,7 @@ export function dibujarCorte(app: App, c: Corte | null, tSuelo: number | null, c
   // Las etiquetas del tope y de la tropopausa necesitan aire por encima de su línea
   const aire = c?.perfil.length ? (c.tope?.tipo === 'nube' ? 58 : 32) : 12;
   const libreAlto = pantalla - barra.offsetHeight - suelo.offsetHeight - cab.offsetHeight - aire;
-  const km = Math.round(lim(libreAlto / alto, ancho ? 24 : 18.5, 46) * 10) / 10;
+  const km = Math.round(lim(libreAlto / alto, ancho ? 22 : 18.5, 46) * 10) / 10;
   document.documentElement.style.setProperty('--km', `${km}px`);
   document.querySelector<HTMLElement>('.corte-alto')!.style.height = `${Math.round(km * alto + aire)}px`;
   const H = cielo.clientHeight;
