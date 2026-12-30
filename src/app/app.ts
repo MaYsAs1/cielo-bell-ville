@@ -3,9 +3,11 @@ import { indiceHora, pedirPerfil, pedirPronostico, type PerfilGFS, type Pronosti
 import { RayosCrudos, rayosPorImagen, type DatosRayos } from '../fuentes/rayos';
 import { mensajeDe } from '../fuentes/red';
 import { armarCorte, type Corte } from '../nucleo/corte';
-import { evaluar, type EstadoAhora } from '../nucleo/estado';
-import { MIN } from '../nucleo/tiempo';
+import { COBERTURA_MINIMA, evaluar, type EstadoAhora } from '../nucleo/estado';
+import { LIMITE_VIEJO, MIN } from '../nucleo/tiempo';
+import { seguir, type NucleoSeguido } from '../nucleo/nucleos';
 import { Fuente } from './fuente';
+import { Historia } from './historia';
 
 const guardado = (k: string) => {
   try { return localStorage.getItem(k); } catch { return null; }
@@ -23,11 +25,13 @@ export class App {
   readonly rayos: Fuente<DatosRayos>;
   readonly perfil: Fuente<PerfilGFS>;
   readonly ir: Fuente<CampoIR>;
+  readonly historia: Historia;
   /** Hora elegida en el gráfico de 48 h, como desplazamiento desde la actual */
   horaElegida = 0;
   ahorro = (guardado('ahorro') ?? ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData ? '1' : '0')) === '1';
 
   constructor(readonly cambio: () => void) {
+    this.historia = new Historia(cambio, () => this.rayos.v?.ventanas ?? []);
     this.pronostico = new Fuente<Pronostico>({
       clave: 'pronostico', cada: 15 * MIN, hora: (p) => p.pedido,
       pedir: async (listo) => listo(await pedirPronostico()),
@@ -84,6 +88,16 @@ export class App {
       this.memo = { k, v: p && i >= 0 ? armarCorte(p.niveles[i]!, s.t, s.rocio, ir, p.elevacion) : null };
     }
     return this.memo.v;
+  }
+
+  private memoN: { d: DatosRayos | null; v: NucleoSeguido[] } = { d: null, v: [] };
+
+  /** Núcleos de tormenta seguidos en los últimos 30 min. Vacío si el dato es viejo o está incompleto. */
+  nucleos(ahora: number): NucleoSeguido[] {
+    const d = this.rayos.v;
+    if (!d || ahora - d.fin > LIMITE_VIEJO) return [];
+    if (this.memoN.d !== d) this.memoN = { d, v: seguir(d.ventanas.filter((v) => v.cobertura >= COBERTURA_MINIMA).map((v) => ({ t: v.fin, celdas: v.celdas }))) };
+    return this.memoN.v;
   }
 
   empezar(): void {

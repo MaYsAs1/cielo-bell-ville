@@ -85,6 +85,29 @@ section h3 { font-size: 17px; line-height: 1.25; font-weight: 640 }
 .trazos li i.t-med, .trazos li i.t-mod { background-size: 100% 3px }
 .trazos li i.t-est { background-size: 100% 100% }
 
+/* Mapa */
+.escalas { display: flex; margin-top: 12px; border-bottom: 1.5px solid var(--linea) }
+.escalas button { flex: 1; min-height: 48px; background: none; border: 0; font-size: 15px; font-weight: 560; color: var(--tinta2); cursor: pointer }
+.escalas button[aria-pressed=true] { color: var(--tinta); box-shadow: inset 0 -4px 0 var(--tinta) }
+.mapa { position: relative; margin: 0 calc(-1 * var(--der)) 0 -18px }
+.mapa canvas { display: block; width: 100%; aspect-ratio: 1/1; touch-action: pan-y; cursor: crosshair }
+.cuando { position: absolute; left: 0; top: 0; padding: 5px 12px 6px; font-size: 14px; background: var(--barra-f); color: var(--barra-t); font-variant-numeric: tabular-nums }
+.cuando b { font-size: 19px; font-weight: 660; margin-right: 4px }
+.hueco { position: absolute; left: 0; top: 40px; padding: 4px 12px; font-size: 14px; font-weight: 600; background: var(--riesgo); color: var(--riesgo-t) }
+.punto { margin-top: 10px; font-size: 15px }
+.tiempo-mapa { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px }
+.tiempo-mapa .chico { margin-top: 0 }
+.tiempo-mapa .chico:first-child { min-width: 92px }
+.tiempo-mapa .nota { margin: 0 }
+.tiempo-mapa progress { flex: 1; min-width: 120px; accent-color: var(--tinta) }
+.tiempo-mapa input { flex: 1 1 110px; min-width: 0; height: 44px; margin: 0; accent-color: var(--tinta) }
+.enlace { min-height: 44px; padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; cursor: pointer }
+.edades { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font-size: 14px }
+.edades li { display: flex; align-items: center; gap: 7px }
+.edades i { display: inline-block; border-radius: 50% }
+.nubes { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 3px; margin-top: 10px; font-size: 13px; color: var(--tinta2) }
+.nubes i { grid-column: 1/-1; height: 10px; box-shadow: inset 0 0 0 1px var(--linea) }
+
 .elegida { margin-top: 8px; font-size: 17px; font-weight: 620; font-variant-numeric: tabular-nums }
 .elegida span { font-weight: 450; font-size: 15px; color: var(--tinta2); margin-left: 6px }
 .horas { display: block; width: 100%; height: auto; margin-top: 4px; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none }
@@ -171,6 +194,7 @@ footer p + p { margin-top: 8px }
   .trazos { grid-column: 1/-1; display: grid; grid-template-columns: 1fr 1.6fr; gap: 0 56px }
   .trazos ul { grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 0 }
   .trazos li { grid-template-columns: 1fr; align-items: start; gap: 8px }
+  .mapa { margin: 0 }
   .dias li { grid-template-columns: 150px 1fr 84px 70px }
   .barra p { font-size: 15px; padding-left: var(--borde) }
 }

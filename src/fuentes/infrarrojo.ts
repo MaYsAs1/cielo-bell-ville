@@ -56,18 +56,27 @@ export async function pedirIR(tiempo: number | null, radioKm: number, previo: Ca
   const resto = await Promise.all(m.slice(1).map((q) => leerMosaico(q.x, q.y, iso(primero.t))));
   const todos = [primero, ...resto];
   if (todos.some((q) => q.t !== primero.t)) throw new ErrorFuente('Los pedazos de la imagen infrarroja son de horas distintas.');
-  const x0 = Math.min(...m.map((q) => q.x)), y0 = Math.min(...m.map((q) => q.y));
-  const w = (Math.max(...m.map((q) => q.x)) - x0 + 1) * LADO, h = (Math.max(...m.map((q) => q.y)) - y0 + 1) * LADO;
+  // Solo se interpreta el recuadro que hace falta, con margen para el corrimiento de las nubes altas
+  const [n, su, e, o] = [0, 180, 90, 270].map((r) => destino(BELL_VILLE, r, radioKm + 20)) as [Punto, Punto, Punto, Punto];
+  const tx0 = Math.min(...m.map((q) => q.x)) * LADO, ty0 = Math.min(...m.map((q) => q.y)) * LADO;
+  const tx1 = (Math.max(...m.map((q) => q.x)) + 1) * LADO, ty1 = (Math.max(...m.map((q) => q.y)) + 1) * LADO;
+  const x0 = Math.max(tx0, Math.floor(mercX(o.lon))), y0 = Math.max(ty0, Math.floor(mercY(n.lat)));
+  const w = Math.min(tx1, Math.ceil(mercX(e.lon))) - x0, h = Math.min(ty1, Math.ceil(mercY(su.lat))) - y0;
   const px = new Uint8ClampedArray(w * h * 4);
   todos.forEach((q, k) => {
-    const dx = (m[k]!.x - x0) * LADO, dy = (m[k]!.y - y0) * LADO;
-    for (let j = 0; j < LADO; j++) px.set(q.px.subarray(j * LADO * 4, (j + 1) * LADO * 4), ((dy + j) * w + dx) * 4);
+    const mx = m[k]!.x * LADO, my = m[k]!.y * LADO;
+    const desde = Math.max(x0, mx), hasta = Math.min(x0 + w, mx + LADO);
+    if (hasta <= desde) return;
+    for (let y = Math.max(y0, my); y < Math.min(y0 + h, my + LADO); y++) {
+      const i = ((y - my) * LADO + desde - mx) * 4;
+      px.set(q.px.subarray(i, i + (hasta - desde) * 4), ((y - y0) * w + desde - x0) * 4);
+    }
   });
   const temp = invertirIR(px, w, h);
   let validos = 0;
   for (const t of temp) if (!Number.isNaN(t)) validos++;
   if (validos < 0.5 * w * h) throw new ErrorFuente('La imagen infrarroja vino vacía o con otra paleta.');
-  return { t: primero.t, x0: x0 * LADO, y0: y0 * LADO, w, h, temp };
+  return { t: primero.t, x0, y0, w, h, temp };
 }
 
 /** Temperatura del tope que se ve sobre `p`, suponiendo que está a `alturaM` (corrige el paralaje). */
