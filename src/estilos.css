@@ -75,7 +75,9 @@ button { font: inherit; color: inherit }
 
 /* Bajo tierra */
 #abajo { background: linear-gradient(var(--suelo-b), var(--hondo) 520px); padding-bottom: 28px }
-#abajo > section { padding: 38px var(--der) 0 18px; min-width: 0 }
+#abajo section { padding: 38px var(--der) 0 18px; min-width: 0; scroll-margin-top: -14px }
+nav { display: flex; flex-wrap: wrap; gap: 0 18px; padding: 6px var(--der) 0 18px; background: var(--suelo-b); font-size: 15px }
+nav a { display: inline-flex; align-items: center; min-height: 44px; text-underline-offset: 4px }
 section h2 { font-size: 24px; line-height: 1.14; font-weight: 640; font-stretch: 92%; letter-spacing: -.008em; text-wrap: balance }
 section h3 { font-size: 17px; line-height: 1.25; font-weight: 640 }
 .bajada { color: var(--tinta2); max-width: 62ch; margin-top: 6px; font-size: 15.5px }
@@ -170,7 +172,10 @@ td:first-child, th:first-child { text-align: left; padding-left: 0; white-space:
 .factores .pt { min-width: 62px; text-align: right }
 .factores .regla { grid-column: 1/-1; font-size: 13px; color: var(--tinta2) }
 
-footer { margin: 44px var(--der) 0 18px; padding-top: 20px; border-top: 1.5px solid var(--linea); font-size: 14.5px; color: var(--tinta2) }
+footer { margin: 44px var(--der) 0 18px; padding-top: 24px; border-top: 1.5px solid var(--linea); font-size: 14.5px; line-height: 1.45; color: var(--tinta2) }
+footer h2 { color: var(--tinta) }
+footer ul { display: grid; gap: 8px; margin: 12px 0 }
+footer li, footer p { max-width: 70ch }
 footer p + p { margin-top: 8px }
 
 .barra { position: sticky; bottom: 0; z-index: 9; min-height: var(--barra); padding-bottom: env(safe-area-inset-bottom); background: var(--barra-f); color: var(--barra-t); display: flex; align-items: stretch; justify-content: space-between }
@@ -200,12 +205,14 @@ footer p + p { margin-top: 8px }
   .dato { font-size: 15px } .dato .v { font-size: 25px; display: table }
   .ahora .tiempo { font-size: 17px; margin: 0 0 4px; flex: 1 1 200px }
   .ahora .pro { flex-basis: 100% }
-  #abajo { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); column-gap: 56px; align-items: start; padding: 0 var(--der) 40px var(--borde) }
-  #abajo > section, footer { padding: 48px 0 0; margin: 0 }
-  footer { grid-column: 1/-1; margin-top: 56px; padding-top: 22px }
+  nav { padding-left: var(--borde) }
+  #abajo { padding: 0 var(--der) 40px var(--borde) }
+  .par { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); column-gap: 56px; align-items: start; margin-top: 48px }
+  #abajo section { padding: 0 }
+  #abajo .par > div > section + section { padding-top: 48px }
+  footer { margin: 60px 0 0; padding-top: 22px }
   section h2 { font-size: 31px }
-  #leer { grid-column: 1/-1 } #leer > div { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px } #leer h2 { grid-column: 1/-1 }
-  .trazos { grid-column: 1/-1; display: grid; grid-template-columns: 1fr 1.6fr; gap: 0 56px }
+  .trazos { padding: 22px var(--der) 10px var(--borde); display: grid; grid-template-columns: 1fr 1.6fr; gap: 0 56px }
   .trazos ul { grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 0 }
   .trazos li { grid-template-columns: 1fr; align-items: start; gap: 8px }
   .mapa { margin: 0 }

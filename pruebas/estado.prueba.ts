@@ -46,6 +46,23 @@ describe('frase de estado', () => {
   });
 });
 
+describe('con el historial de 30 minutos a medias, el nivel es provisorio', () => {
+  it('rayos lejos y solo 5 minutos vistos', () => {
+    const e = evaluar(datos([62]), AHORA);
+    expect(e.nombreNivel).toMatch(/por ahora/);
+    expect(e.detalle.join(' ')).toMatch(/Falta ver 25 de los últimos 30 minutos/);
+  });
+  it('una ventana vieja sin dato también cuenta como falta', () => {
+    expect(evaluar(datos([62, 60, undefined, 61, 63, 64]), AHORA).detalle.join(' ')).toMatch(/Falta ver 5 de/);
+    expect(evaluar(datos([62, 60, 61, 61, 63, 64]), AHORA).detalle.join(' ')).not.toMatch(/Falta ver/);
+  });
+  it('sin rayos en 5 minutos no alcanza para decir riesgo bajo', () => {
+    const e = evaluar(datos([null]), AHORA);
+    expect(e.nivel).not.toBe('bajo');
+    expect(e.titulo).toMatch(/últimos 5 minutos/);
+  });
+});
+
 describe('cuando falta el dato nunca dice "sin rayos"', () => {
   const nunca = (t: string) => expect(t.toLowerCase()).not.toContain('sin rayos');
   it('sin datos', () => {

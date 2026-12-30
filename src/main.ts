@@ -6,6 +6,7 @@ import { encabezado, superficie } from './ui/cielo';
 import { aplicar, colores, type Colores } from './ui/color';
 import { capas, dibujarCorte, explicacion } from './ui/corte';
 import { proximasHoras, sieteDias } from './ui/horas';
+import { aire, ensamble, modelos, normal, sol } from './ui/extras';
 import { indice } from './ui/indice';
 import { Mapa, seccionMapa } from './ui/mapa';
 import { seccionRepeticion, seccionValidacion } from './ui/repeticion';
@@ -21,6 +22,12 @@ const app = new App(() => {
 
 const mapa = new Mapa(app, 'mapa', () => app.historia.tiempos);
 const mapaRep = new Mapa(app, 'mapa-rep', () => app.repeticion.tiempos);
+
+const SECCIONES = [
+  ['planta', 'Mapa'], ['seguimiento', 'Hacia dónde van'], ['horas', '48 horas'], ['dias', '7 días'], ['indice', 'Índice de tormenta'],
+  ['modelos', 'Comparar modelos'], ['ensamble', 'Rango probable'], ['normal', 'Lo normal'], ['sol', 'Sol y luna'], ['aire', 'Aire y UV'],
+  ['repeticion', 'La tormenta del 30/12'], ['validacion', 'Dónde falla'], ['leer', 'Cómo leer el corte'], ['fuentes', 'Fuentes'],
+] as const;
 
 let col: Colores;
 let anchoHoras = 0;
@@ -40,25 +47,56 @@ function pintar(): void {
       ${capas(app, corte)}
     </section>
     <section id="suelo" aria-label="Valores actuales en la superficie"><div id="metros" aria-hidden="true"></div>${superficie(app, ahora)}</section>
+    <section class="trazos"><h2>El trazo dice cuánto confiar</h2><ul>
+      <li><i class="t-med"></i><span><b>Lleno, medido.</b> Lo vio un satélite o lo registró una estación.</span></li>
+      <li><i class="t-mod"></i><span><b>Cortado, modelado.</b> Lo calculó una computadora; puede errarle.</span></li>
+      <li><i class="t-est"></i><span><b>Rayado, estimado.</b> Es una deducción de esta página: tomalo como aproximado.</span></li></ul></section>
+    <nav aria-label="Secciones">${SECCIONES.map(([id, n]) => html`<a href=${`#${id}`}>${n}</a>`)}</nav>
     <div id="abajo">
-      <section class="trazos"><h2>El trazo dice cuánto confiar</h2><ul>
-        <li><i class="t-med"></i><span><b>Lleno, medido.</b> Lo vio un satélite o lo registró una estación.</span></li>
-        <li><i class="t-mod"></i><span><b>Cortado, modelado.</b> Lo calculó una computadora; puede errarle.</span></li>
-        <li><i class="t-est"></i><span><b>Rayado, estimado.</b> Es una deducción de esta página: tomalo como aproximado.</span></li></ul></section>
-      <section id="leer">${explicacion(app, corte, ahora)}</section>
-      <section id="planta">${seccionMapa(app, mapa, vista, ahora, col)}</section>
-      <section id="seguimiento">${seguimiento(app, e, ahora)}</section>
-      <section id="horas">${proximasHoras(app, ahora, anchoHoras)}</section>
-      <section id="dias">${sieteDias(app, ahora)}</section>
-      <section id="indice">${indice(app, e, ahora)}</section>
-      <section id="repeticion">${seccionRepeticion(app, mapaRep, anchoHoras)}</section>
-      <section id="validacion">${seccionValidacion()}</section>
+      <div class="par">
+        <section id="planta">${seccionMapa(app, mapa, vista, ahora, col)}</section>
+        <div>
+          <section id="seguimiento">${seguimiento(app, e, ahora)}</section>
+          <section id="horas">${proximasHoras(app, ahora, anchoHoras)}</section>
+        </div>
+      </div>
+      <div class="par">
+        <section id="dias">${sieteDias(app, ahora)}</section>
+        <section id="indice">${indice(app, e, ahora)}</section>
+      </div>
+      <div class="par">
+        <section id="modelos" data-extra="modelos">${modelos(app.extras, ahora)}</section>
+        <section id="ensamble" data-extra="ensamble">${ensamble(app.extras, ahora)}</section>
+      </div>
+      <div class="par">
+        <section id="normal" data-extra="normal">${normal(app.extras, app.pronostico, ahora)}</section>
+        <div>
+          <section id="sol" data-extra="sol">${sol(app.extras, app.pronostico, ahora)}</section>
+          <section id="aire" data-extra="aire">${aire(app.extras, ahora)}</section>
+        </div>
+      </div>
+      <div class="par">
+        <div>
+          <section id="repeticion">${seccionRepeticion(app, mapaRep, anchoHoras)}</section>
+          <section id="leer">${explicacion(app, corte, ahora)}</section>
+        </div>
+        <section id="validacion">${seccionValidacion()}</section>
+      </div>
       <footer id="fuentes">
-        <p>Pronóstico y valores actuales: <a href="https://open-meteo.com/">datos de Open-Meteo.com</a>, licencia CC BY 4.0. Rayos: NOAA, satélite GOES-19.</p>
+        <h2>De dónde sale todo</h2>
+        <ul>
+          <li><b>Rayos e imágenes de satélite:</b> <a href="https://www.star.nesdis.noaa.gov/goes/">NOAA</a>, GOES-19 (sensores GLM y ABI). El infrarrojo del mapa llega por <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a>, parte de EOSDIS.</li>
+          <li><b>Pronóstico y valores actuales:</b> <a href="https://open-meteo.com/">datos de Open-Meteo.com</a>, licencia <a href="https://creativecommons.org/licenses/by/4.0/deed.es">CC BY 4.0</a>, con modelos de NOAA (GFS), ECMWF y DWD (ICON).</li>
+          <li><b>Aire, UV y valores normales:</b> CAMS y ERA5, de Copernicus y ECMWF, vía Open-Meteo.</li>
+          <li><b>Mapa:</b> Natural Earth (dominio público) y <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).</li>
+          <li><b>Radar:</b> no hay. El servicio abierto que se probó (RainViewer) no cubre Bell Ville.</li>
+        </ul>
+        <p>No reemplaza las alertas oficiales del SMN. Que no se detecten rayos no significa que sea seguro salir.</p>
       </footer>
     </div>
   </main>
   <div class="barra"><p>No reemplaza las alertas oficiales del SMN. <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">Ver smn.gob.ar</a></p></div>`, raiz);
+  app.extras.observar(raiz);
   const tSuelo = app.suelo(ahora).t ?? corte?.perfil[0]?.t ?? null;
   dibujarCorte(app, corte, tSuelo, col);
   mapa.dibujar(vista, corte?.perfil ?? [], tSuelo, mapa.cuadro === null ? app.nucleos(ahora) : [], col);

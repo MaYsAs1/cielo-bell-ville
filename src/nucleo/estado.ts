@@ -37,6 +37,12 @@ export function serieDistancias(v: Ventana[]) {
   return v.filter((q) => q.cobertura >= COBERTURA_MINIMA).map((q) => ({ t: q.fin, km: q.cercano?.km ?? null }));
 }
 
+/** Cuántos de los 30 minutos que terminan en `fin` se vieron bien. La regla de seguridad necesita los 30. */
+export function minutosVistos(v: Ventana[], fin: number): number {
+  const ms = v.filter((q) => q.cobertura >= COBERTURA_MINIMA && q.inicio < fin && fin - q.inicio <= 30 * MIN + 90_000).reduce((s, q) => s + q.fin - q.inicio, 0);
+  return Math.min(30, Math.round(ms / MIN));
+}
+
 export function evaluar(d: DatosRayos | null, ahora: number, motivo?: string): EstadoAhora {
   const nada = (titulo: string, consejo: string, detalle: string[], hora: number | null): EstadoAhora =>
     ({ titulo, nivel: 'sin-dato', nombreNivel: NOMBRE['sin-dato'], consejo, detalle, hora, km: null, tendencia: NADA });
@@ -62,10 +68,18 @@ export function evaluar(d: DatosRayos | null, ahora: number, motivo?: string): E
   let peor: { km: number; fin: number } | null = null;
   for (const v of buenas) if (v.cercano && d.fin - v.inicio <= 30 * MIN && (!peor || v.cercano.km < peor.km)) peor = { km: v.cercano.km, fin: v.fin };
   const detalle: string[] = [];
+  const vistos = minutosVistos(d.ventanas, d.fin), falta = 30 - vistos;
+  const hueco = falta >= 5 ? `Falta ver ${falta === 30 ? 'los últimos 30 minutos' : `${falta} de los últimos 30 minutos`}: pudo haber rayos más cerca.` : null;
 
   if (!c) {
     if (!completa) return { ...nada('Dato de rayos incompleto', 'Llegó solo una parte: no se puede asegurar que no haya rayos cerca.', [], d.fin) };
     const reciente = peor && peor.km < 30 ? peor : null;
+    if (!reciente && hueco) {
+      return {
+        titulo: `Sin rayos detectados en los últimos ${Math.max(5, vistos)} minutos`, nivel: 'vigilancia', nombreNivel: 'Falta confirmar',
+        consejo: 'Que no se detecten no significa que sea seguro salir.', detalle: [hueco], hora: d.fin, km: Infinity, tendencia: NADA,
+      };
+    }
     return {
       titulo: reciente ? `Sin rayos en los últimos 5 minutos` : `Sin rayos detectados a menos de ${d.radioKm} km`,
       nivel: reciente ? 'alto' : 'bajo',
@@ -94,6 +108,9 @@ export function evaluar(d: DatosRayos | null, ahora: number, motivo?: string): E
   };
   if (peor && peor.km < km - 8 && peor.fin !== u.fin) detalle.push(`El más cercano en 30 minutos fue ${distanciaTexto(peor.km)}, cerca de las ${horaLocal(peor.fin)}.`);
   if (t.tendencia === 'aleja') detalle.push('Que se aleje no quiere decir que ya puedas salir: pueden formarse otros núcleos.');
+  // Con el historial a medias el nivel es un piso: puede subir cuando llegue lo que falta
+  const provisorio = hueco && orden.indexOf(nivel) < 3;
+  if (provisorio) detalle.push(hueco);
   if (!completa) detalle.push('Llegó solo una parte del dato: puede haber rayos más cerca que no estén contados.');
-  return { titulo, nivel, nombreNivel: NOMBRE[nivel], consejo: consejo[nivel as Exclude<Nivel, 'sin-dato'>], detalle, hora: d.fin, km, tendencia: t };
+  return { titulo, nivel, nombreNivel: provisorio ? `${NOMBRE[nivel]}, por ahora` : NOMBRE[nivel], consejo: consejo[nivel as Exclude<Nivel, 'sin-dato'>], detalle, hora: d.fin, km, tendencia: t };
 }

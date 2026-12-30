@@ -5,7 +5,7 @@ import type { Cuadro } from '../app/historia';
 import type { CampoIR } from '../fuentes/infrarrojo';
 import { mercX, mercY } from '../fuentes/infrarrojo';
 import type { Ventana } from '../fuentes/rayos';
-import { COBERTURA_MINIMA } from '../nucleo/estado';
+import { COBERTURA_MINIMA, minutosVistos } from '../nucleo/estado';
 import { BELL_VILLE, aAngulos, aLatLon, aPlano, dePlano, nombreRumbo } from '../nucleo/geo';
 import type { NucleoSeguido } from '../nucleo/nucleos';
 import { topeNube, type Nivel } from '../nucleo/perfil';
@@ -310,6 +310,7 @@ function contar(rayos: Ventana[]): [number, number, number] {
 export function seccionMapa(app: App, m: Mapa, v: Vista, ahora: number, col: Colores): TemplateResult {
   const h = app.historia, vivo = m.cuadro === null;
   const [a, b, c] = contar(v.rayos);
+  const vistos = minutosVistos(v.rayos, v.t), lapso = `${vivo ? 'últimos ' : ''}${vistos} minutos${vivo ? '' : ' previos'}`;
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const f = h.faltantes, T = h.tiempos;
   const tocar = (ev: PointerEvent) => {
@@ -320,9 +321,9 @@ export function seccionMapa(app: App, m: Mapa, v: Vista, ahora: number, col: Col
   const ir = (i: number) => { m.parar(); m.cuadro = Math.max(0, Math.min(T.length - 1, i)); app.cambio(); };
   const p = m.tocado, d = p && Math.hypot(p.e, p.n);
   return html`<div class="cab"><h2>Visto desde arriba</h2>
-      <p class="bajada">${!v.rayos.length ? (v.sinRayos ? 'No hay dato de rayos para mostrar en el mapa.' : 'Sin rayos detectados en los últimos 30 minutos.')
-        : a + b + c === 0 ? (v.sinRayos ? 'El dato de rayos está incompleto.' : `Sin rayos detectados a menos de ${con(100, 'km')} en los ${vivo ? 'últimos ' : ''}30 minutos${vivo ? '' : ' previos'}.`)
-        : html`Zonas con rayos en los ${vivo ? 'últimos ' : ''}30 minutos${vivo ? '' : ' previos'}: <b>${a}</b> a menos de 10 km, <b>${b}</b> entre 10 y 50, <b>${c}</b> entre 50 y 100. Cada zona es una celda del sensor, de unos 8 por 10 km.`}</p></div>
+      <p class="bajada">${!vistos ? 'No hay dato de rayos para mostrar en el mapa.'
+        : a + b + c === 0 ? (v.sinRayos ? 'El dato de rayos está incompleto.' : `Sin rayos detectados a menos de ${con(100, 'km')} en los ${lapso}.`)
+        : html`Zonas con rayos en los ${lapso}: <b>${a}</b> a menos de 10 km, <b>${b}</b> entre 10 y 50, <b>${c}</b> entre 50 y 100. Cada zona es una celda del sensor, de unos 8 por 10 km.`}</p></div>
     <div class="escalas" role="group" aria-label="Alcance del mapa">${ALCANCES.map((k) => html`<button type="button" aria-pressed=${k === m.alcance} @click=${() => { m.alcance = k; m.tocado = null; app.cambio(); }}>${con(k, 'km')}</button>`)}</div>
     <div class="mapa"><canvas id="mapa" role="img" aria-label=${`Mapa de ${m.alcance} km alrededor de Bell Ville a las ${horaLocal(v.t)}. ${a + b + c} zonas con rayos a menos de 100 km.`} @click=${tocar}></canvas>
       ${vivo ? nothing : html`<p class="cuando"><b>${horaLocal(v.t)}</b> ${edadTexto(v.t, ahora)}</p>`}

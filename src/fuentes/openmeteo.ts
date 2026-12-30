@@ -9,10 +9,10 @@ export type Serie = (number | null)[];
 
 const HORARIAS = [
   'temperature_2m', 'dew_point_2m', 'precipitation', 'precipitation_probability', 'wind_gusts_10m', 'wind_speed_10m', 'weather_code',
-  'cape', 'lifted_index', 'convective_inhibition', 'freezing_level_height', 'cloud_cover', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high', 'uv_index',
+  'cape', 'lifted_index', 'convective_inhibition', 'freezing_level_height', 'cloud_cover', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high',
 ] as const;
 const DIARIAS = [
-  'temperature_2m_max', 'temperature_2m_min', 'precipitation_sum', 'precipitation_probability_max', 'wind_gusts_10m_max', 'weather_code', 'sunrise', 'sunset', 'uv_index_max',
+  'temperature_2m_max', 'temperature_2m_min', 'precipitation_sum', 'precipitation_probability_max', 'wind_gusts_10m_max', 'weather_code', 'sunrise', 'sunset',
 ] as const;
 const ACTUALES = [
   'temperature_2m', 'relative_humidity_2m', 'dew_point_2m', 'apparent_temperature', 'precipitation', 'weather_code', 'cloud_cover', 'pressure_msl',

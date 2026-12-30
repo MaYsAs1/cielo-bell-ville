@@ -6,6 +6,7 @@ import { armarCorte, type Corte } from '../nucleo/corte';
 import { COBERTURA_MINIMA, evaluar, type EstadoAhora } from '../nucleo/estado';
 import { LIMITE_VIEJO, MIN } from '../nucleo/tiempo';
 import { seguir, type NucleoSeguido } from '../nucleo/nucleos';
+import { Extras } from './extras';
 import { Fuente } from './fuente';
 import { Historia } from './historia';
 import { Repeticion } from './repeticion';
@@ -27,12 +28,14 @@ export class App {
   readonly perfil: Fuente<PerfilGFS>;
   readonly ir: Fuente<CampoIR>;
   readonly historia: Historia;
+  readonly extras: Extras;
   readonly repeticion: Repeticion;
   /** Hora elegida en el gráfico de 48 h, como desplazamiento desde la actual */
   horaElegida = 0;
   ahorro = (guardado('ahorro') ?? ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData ? '1' : '0')) === '1';
 
   constructor(readonly cambio: () => void) {
+    this.extras = new Extras(cambio);
     this.repeticion = new Repeticion(cambio);
     this.historia = new Historia(cambio, () => this.rayos.v?.ventanas ?? []);
     this.pronostico = new Fuente<Pronostico>({
@@ -105,9 +108,11 @@ export class App {
 
   empezar(): void {
     for (const f of this.fuentes) void f.empezar();
+    void this.extras.empezar();
   }
 
   latido(): void {
     for (const f of this.fuentes) f.latido();
+    this.extras.latido();
   }
 }
