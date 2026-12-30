@@ -1,5 +1,6 @@
 import { traducirMetar, type Metar } from '../nucleo/metar';
 import { ErrorFuente, pedirJSON } from './red';
+import { reloj } from '../nucleo/tiempo';
 
 export const ESTACIONES = [
   { id: 'SACO', nombre: 'Córdoba', km: 204, dir: 'noroeste' },
@@ -21,10 +22,10 @@ export async function pedirMetar(): Promise<InformeMetar> {
   const por: InformeMetar['por'] = Object.fromEntries(ESTACIONES.map((e) => [e.id, null]));
   for (const b of v) {
     if (!b.rawOb || !b.icaoId || !(b.icaoId in por)) continue;
-    const m = traducirMetar(b.rawOb, b.obsTime ? b.obsTime * 1000 : Date.now());
+    const m = traducirMetar(b.rawOb, b.obsTime ? b.obsTime * 1000 : reloj.ahora());
     if (!m) continue;
     const previo = por[b.icaoId];
     if (!previo || m.hora > previo.hora) por[b.icaoId] = m;
   }
-  return { pedido: Date.now(), por };
+  return { pedido: reloj.ahora(), por };
 }

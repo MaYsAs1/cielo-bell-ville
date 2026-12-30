@@ -55,7 +55,7 @@ function grafico(ex: Extras, ds: DiaEnsamble[], sel: number, W: number, ahora: n
   const d0 = ds[sel]!;
   return html`<svg class="horas ens" viewBox=${`0 0 ${W} ${H}`} width=${W} height=${H} tabindex="0" role="slider" aria-label="Día del ensamble"
       aria-valuemin="0" aria-valuemax=${n - 1} aria-valuenow=${sel} aria-valuetext=${`${nombreDia(d0.t, ahora)}. ${lectura(d0).map(([a, b]) => `${a}: ${b}`).join('. ')}`}
-      @pointerdown=${punta} @pointermove=${punta} @keydown=${tecla}>
+      @pointerdown=${punta} @pointermove=${punta} @pointerup=${punta} @keydown=${tecla}>
     ${[[0, TOPE - 1], ...ps.map((p, q) => [lugar[q]! + CAB, p.alto]), ...CUENTAS.map((_, q) => [yC + 30 + q * FILA, 29])].map(([a, h]) => svg`<rect x=${x0 + cw * sel} width=${cw} y=${a!} height=${h!} fill="var(--tinta)" opacity=".12" />`)}
     ${ds.map((d, k) => svg`<text class=${k === sel ? 'nom' : 'ej'} x=${cx(k)} y="14" text-anchor="middle">${claveDia(d.t + 12 * HORA) === claveDia(ahora) ? 'Hoy' : mayuscula(diaCorto(d.t + 12 * HORA))}</text>`)}
     ${ps.map((p, q) => {

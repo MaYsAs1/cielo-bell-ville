@@ -4,7 +4,9 @@ import { HORA } from '../nucleo/tiempo';
 /** @param ocupado true mientras recargar haría perder algo: una medición en marcha, o los avisos, que sin un toque nuevo quedan sin sonido */
 export function registrarPWA(ocupado: () => boolean = () => false): void {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
-  const sw = navigator.serviceWorker;
+  // Dentro de un marco aislado, solo nombrarlo ya da error
+  let sw: ServiceWorkerContainer;
+  try { sw = navigator.serviceWorker; } catch { return; }
   let nuevo: ServiceWorker | null = null;
   // Si otra pestaña ya activó la versión nueva, a esta solo le falta recargar
   let recargar = false;

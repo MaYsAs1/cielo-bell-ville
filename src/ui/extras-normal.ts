@@ -5,7 +5,7 @@ import type { Lectura } from '../app/fuente';
 import type { Clima } from '../fuentes/extras';
 import type { Pronostico } from '../fuentes/openmeteo';
 import { P_LLUVIA, P_TEMP, casillero, epoca, p50, pTemp, rareza, type NormalDia, type NormalTemp } from '../nucleo/normal';
-import { HORA, claveDia, horaLocal, partesLocales } from '../nucleo/tiempo';
+import { HORA, claveDia, lasHoras, partesLocales } from '../nucleo/tiempo';
 import { marco } from './extras';
 import { con, falta, mayuscula, num, procedencia } from './piezas';
 
@@ -77,7 +77,7 @@ export function normal(ex: Extras, pronostico: Lectura<Pronostico>, ahora: numbe
     <p class="nota">Compara con todos los días de ${c.desde} a ${c.hasta} que caen a una semana o menos de esta fecha: unos 450. La franja del centro junta la mitad de los días; con las de los costados, 8 de cada 10.</p>
     <p class="nota"><b>Tomalo como aproximado.</b> Lo normal sale de ERA5, un modelo que reconstruye el pasado con observaciones y promedia celdas de unos 25\u00a0km. Lo de hoy lo pronostica otro modelo, más fino: solo por eso puede haber 1 o 2\u00a0°C de diferencia.</p>
     ${procedencia({ tipo: 'mod', por: 'por ERA5 (Copernicus y ECMWF), vía Open-Meteo', hora: ahora, ahora, horaTexto: `días de ${c.desde} a ${c.hasta}` })}
-    ${p ? procedencia({ tipo: 'mod', por: 'por Open-Meteo, lo de hoy', hora: p.pedido, ahora, lectura: pronostico, horaTexto: `pedido a las ${horaLocal(p.pedido)}` }) : nothing}
+    ${p ? procedencia({ tipo: 'mod', por: 'por Open-Meteo, lo de hoy', hora: p.pedido, ahora, lectura: pronostico, horaTexto: `pedido a ${lasHoras(p.pedido, ahora)}` }) : nothing}
     <details><summary>Ver los números de estas fechas</summary><div class="corre"><table>
       <thead><tr><th></th><th>Máxima, °C</th><th>Mínima, °C</th></tr></thead>
       <tbody><tr><td>Récord más bajo</td>${[n.max, n.min].map((q) => html`<td>${num(q.bajo, 1)} (${q.bajoAnio})</td>`)}</tr>

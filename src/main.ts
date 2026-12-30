@@ -5,6 +5,7 @@ import { Avisos } from './app/avisos';
 import { registrarPWA } from './app/pwa';
 import { alturaSol } from './nucleo/astro';
 import { BELL_VILLE } from './nucleo/geo';
+import { reloj } from './nucleo/tiempo';
 import { aeropuertos } from './ui/aeropuertos';
 import { cartel, seccionAvisos } from './ui/avisos';
 import { encabezado, superficie } from './ui/cielo';
@@ -24,11 +25,12 @@ raiz.textContent = '';
 let pendiente = 0;
 const app = new App(() => {
   // Acá y no en pintar(): requestAnimationFrame no corre con la página en segundo plano
-  avisos.revisar(app.estado(Date.now()), Date.now());
+  const ahora = reloj.ahora();
+  avisos.revisar(app.estado(ahora), ahora);
   pendiente ||= requestAnimationFrame(pintar);
 });
 
-const trueno = crearTrueno(() => app.cambio(), () => app.suelo(Date.now()).t);
+const trueno = crearTrueno(() => app.cambio(), () => app.suelo(reloj.ahora()).t);
 const avisos = new Avisos(() => app.cambio(), () => void app.rayos.pedir());
 app.vigilando = () => avisos.prendido;
 
@@ -47,7 +49,7 @@ let anchoHoras = 0;
 
 function pintar(): void {
   pendiente = 0;
-  const ahora = Date.now();
+  const ahora = reloj.ahora();
   const e = app.estado(ahora);
   const corte = app.corte(ahora);
   const nube = corte?.tope?.tipo === 'nube' ? 1 : (app.pronostico.v?.actual.cloud_cover ?? 0) / 100;
@@ -57,7 +59,7 @@ function pintar(): void {
   render(html`${cartel(avisos)}<main>
     <section id="cielo" aria-label="Estado ahora">
       ${encabezado(app, e, ahora)}
-      ${capas(app, corte)}
+      ${capas(app, corte, ahora)}
     </section>
     <section id="suelo" aria-label="Valores actuales en la superficie"><div id="metros" aria-hidden="true"></div>${superficie(app, ahora)}</section>
     <section class="trazos"><h2>El trazo dice cuánto confiar</h2><ul>
@@ -78,7 +80,7 @@ function pintar(): void {
         <section id="indice">${indice(app, e, ahora)}</section>
       </div>
       <div class="par">
-        <section id="trueno">${seccionTrueno(trueno, ahora)}</section>
+        <section id="trueno">${seccionTrueno(trueno, Date.now())}</section>
         <section id="avisos">${seccionAvisos(avisos)}</section>
       </div>
       <div class="par">
@@ -120,7 +122,7 @@ function pintar(): void {
       </footer>
     </div>
   </main>
-  ${barra(trueno, e, ahora)}`, raiz);
+  ${barra(trueno, e, Date.now())}`, raiz);
   app.extras.observar(raiz);
   const tSuelo = app.suelo(ahora).t ?? corte?.perfil[0]?.t ?? null;
   dibujarCorte(app, corte, tSuelo, col);
@@ -141,6 +143,11 @@ function pintar(): void {
 
 pintar();
 app.empezar();
+// Cuánto ocupan la barra de abajo y el cartel de arriba: el panel del trueno y los saltos del menú los esquivan
+const medir = new ResizeObserver(() => {
+  for (const [que, v] of [['.pie', '--pie'], ['.cartel', '--cartel']] as const) document.documentElement.style.setProperty(v, `${document.querySelector<HTMLElement>(que)?.offsetHeight ?? 0}px`);
+});
+for (const q of document.querySelectorAll('.pie, .cartel')) medir.observe(q);
 window.addEventListener('resize', app.cambio);
 void document.fonts.ready.then(app.cambio);
 setInterval(() => { app.latido(); app.cambio(); }, 15_000);

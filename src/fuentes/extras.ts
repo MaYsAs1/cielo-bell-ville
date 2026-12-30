@@ -3,6 +3,7 @@ import type { SeriesModelo } from '../nucleo/acuerdo';
 import { decodificar, type ArchivoClima, type NormalDia } from '../nucleo/normal';
 import { LUGAR, type Serie } from './openmeteo';
 import { ErrorFuente, pedirJSON } from './red';
+import { reloj } from '../nucleo/tiempo';
 
 type Columnas = Record<string, Serie | undefined>;
 const tiempos = (c: Columnas | undefined): number[] => {
@@ -40,7 +41,7 @@ export function leerModelos(r: { hourly?: Columnas }, pedido: number): Modelos {
     } satisfies SeriesModelo])) as Record<string, SeriesModelo> as Modelos['m'],
   };
 }
-export const pedirModelos = async () => leerModelos(await pedirJSON(URL_MODELOS), Date.now());
+export const pedirModelos = async () => leerModelos(await pedirJSON(URL_MODELOS), reloj.ahora());
 
 /* Ensamble: se piden los valores diarios ya calculados por la fuente, 124 columnas de 7 números en vez de 93 de 168 */
 export const CORRIDAS = 31;
@@ -64,7 +65,7 @@ export function leerEnsamble(r: { daily?: Columnas }, pedido: number): Ensamble 
   })) as Ensamble['v'];
   return { pedido, dias, v };
 }
-export const pedirEnsamble = async () => leerEnsamble(await pedirJSON(URL_ENSAMBLE), Date.now());
+export const pedirEnsamble = async () => leerEnsamble(await pedirJSON(URL_ENSAMBLE), reloj.ahora());
 
 /* Aire y radiación ultravioleta */
 const CONTAMINANTES = { pm25: 'pm2_5', pm10: 'pm10', o3: 'ozone', no2: 'nitrogen_dioxide', aqi: 'us_aqi' } as const;
@@ -89,7 +90,7 @@ export function leerAire(r: { current?: Record<string, number | null>; hourly?: 
     horas, aqi: columna(r.hourly!, 'us_aqi', horas.length), uv: columna(r.hourly!, 'uv_index', horas.length),
   };
 }
-export const pedirAire = async () => leerAire(await pedirJSON(URL_AIRE), Date.now());
+export const pedirAire = async () => leerAire(await pedirJSON(URL_AIRE), reloj.ahora());
 
 /* Lo normal: archivo propio, hecho con herramientas/clima-normal.ts */
 export interface Clima { desde: number; hasta: number; dias: NormalDia[] }

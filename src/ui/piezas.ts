@@ -1,6 +1,6 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import type { Lectura } from '../app/fuente';
-import { LIMITE_VIEJO, edadTexto, esViejo, horaConDia } from '../nucleo/tiempo';
+import { LIMITE_VIEJO, MIN, edadTexto, esViejo, horaConDia } from '../nucleo/tiempo';
 
 export type Tipo = 'med' | 'mod' | 'est';
 export const NOMBRE_TIPO: Record<Tipo, string> = { med: 'Medido', mod: 'Modelado', est: 'Estimado' };
@@ -30,17 +30,31 @@ export interface Procedencia {
   ahora: number;
   lectura?: Pick<Lectura<unknown>, 'error' | 'copia'>;
   limite?: number;
-  /** Se muestra en lugar de la hora si la hora necesita explicación */
+  /** Se muestra en lugar de la hora si necesita explicación */
   horaTexto?: string;
 }
 
 /** Fuente, hora y tipo de cada dato. Avisa si es viejo y si la última actualización falló. */
 export function procedencia(o: Procedencia): TemplateResult {
   const viejo = o.hora !== null && esViejo(o.hora, o.ahora, o.limite ?? LIMITE_VIEJO);
-  return html`<p class="pro"><i class="t-${o.tipo}"></i><b>${NOMBRE_TIPO[o.tipo]}</b> ${o.por}${o.hora === null ? ', sin hora' : html`, ${o.horaTexto ?? horaConDia(o.hora, o.ahora)}`}
+  return html`<p class="pro"><i class="t-${o.tipo}"></i><b>${NOMBRE_TIPO[o.tipo]}</b> ${o.por}${o.hora === null ? ', sin hora' : html`, ${o.horaTexto ?? horaConDia(o.hora, o.ahora)}${o.tipo === 'med' && !viejo && o.ahora - o.hora >= 5 * MIN ? `, ${edadTexto(o.hora, o.ahora)}` : ''}`}
     ${viejo ? html`<strong class="viejo">Dato de ${edadTexto(o.hora!, o.ahora)}</strong>` : nothing}
     ${o.lectura?.error ? html`<span class="falla">No se pudo actualizar: ${minuscula(o.lectura.error)}</span>` : nothing}</p>`;
 }
+
+let toque: { id: number; x: number; y: number } | null = null;
+/**
+ * Elegir un punto de un gráfico. Con el mouse, al pasar por encima; con el dedo, al levantarlo sin haber desplazado
+ * la página, o arrastrando de costado. Va en pointerdown, pointermove y pointerup.
+ */
+export const alSenalar = (elegir: (e: PointerEvent) => void) => (e: PointerEvent) => {
+  if (e.pointerType === 'mouse') return e.type === 'pointerup' ? undefined : elegir(e);
+  if (e.type === 'pointerdown') { toque = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; }
+  if (toque?.id !== e.pointerId) return;
+  const dx = Math.abs(e.clientX - toque.x), dy = Math.abs(e.clientY - toque.y);
+  if (e.type === 'pointermove' ? dx > 10 && dx > dy : Math.hypot(dx, dy) < 10) elegir(e);
+  if (e.type === 'pointerup') toque = null;
+};
 
 export const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

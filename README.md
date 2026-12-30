@@ -28,7 +28,7 @@ No está publicada en ningún lado. El Worker (`worker/`, `wrangler.jsonc`) ya e
 | `src/fuentes` | Un archivo por fuente de datos |
 | `src/app`, `src/ui` | Estado de la página y lo que se ve |
 | `worker` | Lo único que necesita servidor: los METAR, que no se pueden leer desde el navegador |
-| `datos` | Imágenes de la tormenta del 30/12/2026 y resultados de la validación |
+| `datos` | Imágenes de la tormenta del 30/12/2026 y resultados de la validación de la detección |
 | `herramientas` | Programas para validar la detección y rehacer los datos guardados |
 | `maquetas` | Las tres direcciones visuales que se compararon |
 
@@ -37,7 +37,8 @@ No está publicada en ningún lado. El Worker (`worker/`, `wrangler.jsonc`) ya e
 - **Rayos:** la imagen de NOAA llega 10 a 30 minutos tarde. Por eso la página lee el dato crudo del mismo satélite, que llega en segundos, y usa la imagen si el crudo falla.
 - **Geometría:** el mejor ajuste dio longitud −75,0 y no −75,2, con `px = 472,2 + x/112e-6` y `py = −330,3 − y/112e-6`. El error quedó en unos 2 km.
 - **Detección en la imagen:** contra el dato crudo, en 55 imágenes, la distancia difiere 2,5 km (mediana) y 4,3 como máximo. Las dos cosas salen del mismo sensor: un rayo que el satélite no ve no aparece en ninguna.
-- **Seguimiento:** se ajustó y se probó con una sola noche. Dio hora de llegada 97 veces y acertó el horario en el 86 %. Cuando dice que una tormenta se aleja, igual hubo rayos cerca dentro de la hora el 44 % de las veces.
+- **Título de arriba:** usa el rayo más cercano de los últimos 10 minutos; el riesgo también tiene en cuenta los últimos 30. Si el dato tiene más de 10 minutos, no dice "riesgo bajo".
+- **Seguimiento:** se ajustó y se probó con una sola noche. Dio un horario de llegada 211 veces: en el 96 % hubo rayos a menos de 10 km dentro de la hora, y en el 82 % llegaron en el horario dado, que en promedio abarca 34 minutos. Cuando dice que se alejan o que no vienen derecho, igual hubo rayos cerca dentro de la hora el 34 % y el 39 % de las veces.
 - **Radar:** no hay. RainViewer no cubre la zona.
 - **Open-Meteo:** hasta 10.000 llamadas por día y uso no comercial.
 

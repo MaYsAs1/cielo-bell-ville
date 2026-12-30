@@ -1,0 +1,14 @@
+{
+ "nota": "herramientas/retroprueba.ts sobre las 43 imágenes de la tormenta del 30/12/2026, pueblos virtuales cada 25 km, todos los instantes",
+ "avisos": 211,
+ "llegaronEnLaHora": 0.96,
+ "dentroDelHorario": 0.82,
+ "anchoMedioMin": 34,
+ "vieneCasos": 401,
+ "vienePeroSinHora": 0.81,
+ "seAlejaCasos": 270,
+ "seAlejaPeroLlego": 0.34,
+ "pasaLejosCasos": 116,
+ "pasaLejosPeroLlego": 0.39,
+ "referencia": 0.58
+}

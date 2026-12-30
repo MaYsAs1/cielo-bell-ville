@@ -6,7 +6,7 @@ import { alturaSol } from '../nucleo/astro';
 import { BELL_VILLE } from '../nucleo/geo';
 import { DIA, HORA, MIN, claveDia, diaSemana, horaLocal, partesLocales } from '../nucleo/tiempo';
 import { colores, css, type OKLCH } from './color';
-import { procedencia, type Tipo } from './piezas';
+import { alSenalar, procedencia, type Tipo } from './piezas';
 
 export { modelos } from './extras-modelos';
 export { ensamble } from './extras-ensamble';
@@ -35,10 +35,8 @@ export function marco(ahora: number, contenido: TemplateResult, lista = true): T
   return html`<div class="ex ${lista ? '' : 'espera'}" style=${estilo[oscuro ? 'noche' : 'dia']}>${contenido}</div>`;
 }
 
-/** Estas fuentes se piden cada hora: recién después de hora y media sin renovarse se marcan como viejas. */
-export const LIMITE_EXTRA = 90 * MIN;
 export const pedidoA = (tipo: Tipo, por: string, f: Lectura<{ pedido: number }>, ahora: number) =>
-  procedencia({ tipo, por, hora: f.v?.pedido ?? null, ahora, lectura: f, limite: LIMITE_EXTRA, horaTexto: f.v ? `pedido ${momento(f.v.pedido, ahora)}` : undefined });
+  procedencia({ tipo, por, hora: f.v?.pedido ?? null, ahora, lectura: f, horaTexto: f.v ? `pedido ${momento(f.v.pedido, ahora)}` : undefined });
 
 const aLas = (t: number) => { const { hora, minuto } = partesLocales(t); return `a ${hora === 1 ? 'la' : 'las'} ${minuto ? horaLocal(t) : hora}`; };
 /** "a las 03:45", "ayer a las 23:10": con minutos siempre */
@@ -75,13 +73,12 @@ export function enumerar(x: readonly string[]): string {
  */
 export function recorrer(o: { W: number; x0: number; x1: number; n: number; sel: () => number; pagina: number; centrado?: boolean }, elegir: (k: number) => void) {
   const lim = (k: number) => Math.min(o.n - 1, Math.max(0, k));
-  const punta = (e: PointerEvent) => {
-    if (e.type === 'pointermove' && e.pointerType !== 'mouse') return;
+  const punta = alSenalar((e) => {
     const c = (e.currentTarget as SVGElement).getBoundingClientRect();
     const f = (((e.clientX - c.left) * o.W) / c.width - o.x0) / (o.x1 - o.x0);
     const k = lim(o.centrado ? Math.floor(f * o.n) : Math.round(f * (o.n - 1)));
     if (k !== o.sel()) elegir(k);
-  };
+  });
   const tecla = (e: KeyboardEvent) => {
     const d = ({ ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: o.pagina, PageDown: -o.pagina } as Record<string, number>)[e.key];
     const k = e.key === 'Home' ? 0 : e.key === 'End' ? o.n - 1 : d ? lim(o.sel() + d) : null;

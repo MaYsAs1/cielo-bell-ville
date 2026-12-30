@@ -12,11 +12,17 @@ function abrir(): Promise<IDBDatabase> {
   return db;
 }
 
+/** En algunos navegadores el almacenamiento no contesta nunca: sin límite, la página no pediría nada. */
+const conLimite = <T>(p: Promise<T>): Promise<T> => new Promise((ok, mal) => {
+  const t = setTimeout(() => mal(new Error('El almacenamiento no responde.')), 1500);
+  p.then(ok, mal).finally(() => clearTimeout(t));
+});
+
 export interface Guardado<T> { v: T; guardado: number }
 
 export async function guardar<T>(clave: string, v: T): Promise<void> {
   try {
-    const d = await abrir();
+    const d = await conLimite(abrir());
     await new Promise<void>((ok, mal) => {
       const t = d.transaction('datos', 'readwrite');
       t.objectStore('datos').put({ v, guardado: Date.now() } satisfies Guardado<T>, clave);
@@ -30,12 +36,12 @@ export async function guardar<T>(clave: string, v: T): Promise<void> {
 
 export async function recuperar<T>(clave: string): Promise<Guardado<T> | null> {
   try {
-    const d = await abrir();
-    return await new Promise((ok, mal) => {
+    const d = await conLimite(abrir());
+    return await conLimite(new Promise((ok, mal) => {
       const r = d.transaction('datos').objectStore('datos').get(clave);
       r.onsuccess = () => ok((r.result as Guardado<T> | undefined) ?? null);
       r.onerror = () => mal(r.error);
-    });
+    }));
   } catch {
     return null;
   }

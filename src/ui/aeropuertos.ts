@@ -3,7 +3,7 @@ import { html, nothing, type TemplateResult } from 'lit-html';
 import type { Fuente } from '../app/fuente';
 import { ESTACIONES, type InformeMetar } from '../fuentes/metar';
 import type { Metar } from '../nucleo/metar';
-import { HORA, horaConDia } from '../nucleo/tiempo';
+import { HORA, lasHoras } from '../nucleo/tiempo';
 import { con, falta, juntar, mayuscula, procedencia, valor } from './piezas';
 import './aeropuertos.css';
 
@@ -38,7 +38,7 @@ function estacion(s: (typeof ESTACIONES)[number], f: Fuente<InformeMetar>, ahora
   const t = tormenta(m);
   return html`<li>${cab}
     ${ahora - m.hora > SIN_INFORME ? html`<p class="ap-no"><b>No hay informe de las últimas 3 horas.</b>${deNoche} Este es el último que llegó.</p>` : nothing}
-    ${t ? html`<p class="ap-tormenta"><span class="sello ${t.sello}">${t.texto}</span> a las ${horaConDia(m.hora, ahora)}</p>` : nothing}
+    ${t ? html`<p class="ap-tormenta"><span class="sello ${t.sello}">${t.texto}</span> a ${lasHoras(m.hora, ahora)}</p>` : nothing}
     <p>${juntar(enPalabras(m))}</p>
     ${m.sinTraducir.length ? html`<p class="ap-crudo">Sin traducir: ${m.sinTraducir.join(' ')}</p>` : nothing}
     <p class="ap-crudo"><span class="oculto">Informe original: </span><code>${m.crudo}</code></p>

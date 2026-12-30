@@ -1,7 +1,7 @@
 .cartel { position: sticky; top: 0; z-index: 10 }
 .cartel > div { display: flex; align-items: stretch; padding-top: env(safe-area-inset-top); background: var(--riesgo); color: var(--riesgo-t) }
-.cartel p { flex: 1; padding: 10px 12px 10px 14px; font-size: 15px; line-height: 1.32; font-weight: 520 }
-.cartel b { display: block; font-size: 18px; line-height: 1.2; font-weight: 680 }
+.cartel p { flex: 1; padding: 10px 12px 10px 14px; font-size: 0.9375rem; line-height: 1.32; font-weight: 520 }
+.cartel b { display: block; font-size: 1.125rem; line-height: 1.2; font-weight: 680 }
 .cartel button { flex: none; min-width: 104px; min-height: 56px; border: 0; border-left: 1.5px solid currentColor; border-radius: 0; background: none; font-weight: 660; cursor: pointer }
 .cartel :focus-visible { outline-color: currentColor; outline-offset: -6px }
 
@@ -9,8 +9,8 @@
 .av-op input { flex: none; appearance: none; -webkit-appearance: none; width: 26px; height: 26px; margin: 0; border: 2px solid var(--tinta); border-radius: 0; background: none; cursor: pointer; display: grid; place-content: center }
 .av-op input:checked { background: var(--tinta) }
 .av-op input:checked::after { content: ""; width: 8px; height: 14px; margin-top: -4px; border: solid var(--hondo); border-width: 0 3px 3px 0; transform: rotate(45deg) }
-.av-prin { min-height: 60px; margin-top: 8px; font-size: 17px; line-height: 1.25; font-weight: 600 }
-.av-prin small { display: block; font-size: 14.5px; font-weight: 450; color: var(--tinta2) }
+.av-prin { min-height: 60px; margin-top: 8px; font-size: 1.0625rem; line-height: 1.25; font-weight: 600 }
+.av-prin small { display: block; font-size: 0.9062rem; font-weight: 450; color: var(--tinta2) }
 .av-op input[role=switch] { position: relative; width: 58px; height: 32px; display: block }
 .av-op input[role=switch]::after, .av-op input[role=switch]:checked::after { content: ""; position: absolute; left: 4px; top: 4px; width: 20px; height: 20px; margin: 0; border: 0; transform: none; background: var(--tinta) }
 .av-op input[role=switch]:checked::after { left: 30px; background: var(--hondo) }

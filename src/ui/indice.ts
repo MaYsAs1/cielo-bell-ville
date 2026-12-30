@@ -1,10 +1,10 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import type { App } from '../app/app';
-import type { EstadoAhora } from '../nucleo/estado';
+import { distanciaTexto, type EstadoAhora } from '../nucleo/estado';
 import type { Serie } from '../fuentes/openmeteo';
 import { NIVELES_INDICE, calcularIndice, type EntradaIndice, type Factor, type Indice } from '../nucleo/indice';
 import { HORA, horaLocal } from '../nucleo/tiempo';
-import { con, falta, minuscula, num, procedencia } from './piezas';
+import { con, falta, juntar, minuscula, num, procedencia } from './piezas';
 
 /** El peor valor entre la hora actual y las 3 siguientes. null si no hay ninguno. */
 function peor(horas: number[], s: Serie, ahora: number, cual: 'max' | 'min'): number | null {
@@ -27,7 +27,7 @@ export function indiceDe(app: App, e: EstadoAhora, ahora: number): Indice {
 
 function valorDe(f: Factor): string {
   if (f.valor === null) return 'sin dato';
-  if (f.id === 'rayoKm') return f.valor === Infinity ? 'ninguno detectado' : f.valor < 10 ? 'a menos de 10\u00a0km' : `a unos ${con(f.valor, 'km')}`;
+  if (f.id === 'rayoKm') return f.valor === Infinity ? 'ninguno detectado' : juntar(distanciaTexto(f.valor));
   const u = { cape: 'J/kg', indiceLevantamiento: '°C', inhibicion: 'J/kg', rafaga: 'km/h', probLluvia: '%' }[f.id];
   return con(f.valor, u, f.id === 'indiceLevantamiento' ? 1 : 0);
 }
@@ -45,7 +45,7 @@ export function indice(app: App, e: EstadoAhora, ahora: number): TemplateResult 
       ${NIVELES_INDICE.map((n) => html`<span style=${`left:${n.desde}%`}>${n.desde}<small>${n.nombre}</small></span>`)}</div>
     <ol class="factores">${i.factores.map((f, k) => html`<li>
       <p><b>${f.nombre}</b><span>${valorDe(f)}</span></p>
-      <div class="barra-f"><i class="max" style=${`width:${f.maximo * 4}%`}></i>${f.aporte ? html`<i class="ap ${f.id === 'rayoKm' ? 'med' : ''}" style=${`width:${f.aporte * 4}%`}></i>` : nothing}</div>
+      <div class="barra-f"><i class="max" style=${`width:${f.maximo * 4}%`}></i>${f.aporte ? html`<i class=${f.id === 'rayoKm' ? 'suma med' : 'suma'} style=${`width:${f.aporte * 4}%`}></i>` : nothing}</div>
       <p class="pt"><span><b>${f.aporte === null ? '—' : pts[k]}</b> de ${f.maximo}</span></p>
       <p class="regla">Suma de ${f.regla}</p></li>`)}</ol>
     <p class="nota"><b>La cuenta:</b> ${i.factores.filter((f) => f.aporte !== null).map((f) => pts[i.factores.indexOf(f)]).join(' + ')} = ${i.total}. Cada factor suma en proporción entre los dos valores que figuran debajo de su nombre, y toma el peor valor de las próximas 3 horas.</p>

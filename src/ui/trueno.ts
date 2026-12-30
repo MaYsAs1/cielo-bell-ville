@@ -2,7 +2,7 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { Trueno, comparar, distancia, kmHasta, margen, type Fase, type Medicion } from '../app/trueno';
 import { distanciaTexto, type EstadoAhora } from '../nucleo/estado';
-import { horaConDia, horaLocal } from '../nucleo/tiempo';
+import { horaLocal, lasHoras } from '../nucleo/tiempo';
 import { ESPERA_MS, MAX_SEGUNDOS_CREIBLE, relojito, type MedicionTrueno } from '../nucleo/trueno';
 import { juntar, num, procedencia, valor } from './piezas';
 import './trueno.css';
@@ -63,9 +63,14 @@ if (typeof window !== 'undefined') {
   }
 }
 
+/** El dedo apoyado en un botón: si se mueve, estaba desplazando la página. */
+let apoyado: { id: number; x: number; y: number; hora: number } | null = null;
+/** El momento del toque lo pone el navegador: aunque la página esté ocupada y lo atienda tarde, la hora es la real. */
+const horaDe = (e: Event) => { const ahora = performance.now(); return e.timeStamp > 0 && e.timeStamp <= ahora && ahora - e.timeStamp < 60_000 ? e.timeStamp : ahora; };
+
 /**
- * Atiende apenas baja el dedo o la tecla: esperar al `click` agrega cerca de 100 ms. El `click` suelto
- * (sin dedo ni tecla) es el que mandan los lectores de pantalla.
+ * Vale el momento en que baja el dedo o la tecla: esperar al `click` agrega cerca de 100 ms. El dedo se confirma
+ * al levantarlo. El `click` suelto (sin dedo ni tecla) es el que mandan los lectores de pantalla.
  */
 const alTocar = (accion: (fijo: number) => void) => (e: Event) => {
   const ahora = performance.now();
@@ -77,12 +82,20 @@ const alTocar = (accion: (fijo: number) => void) => (e: Event) => {
     if (e.repeat) return;
     ultimoToque = ahora;
   } else {
-    if ((e as PointerEvent).button > 0) return;
-    // Si no, al levantar el dedo el foco vuelve al botón de abajo
-    e.preventDefault();
+    const p = e as PointerEvent;
+    if (p.type === 'pointerdown') {
+      if (p.button > 0) return;
+      apoyado = { id: p.pointerId, x: p.clientX, y: p.clientY, hora: horaDe(p) };
+      // Si no, al levantar el dedo el foco vuelve al botón de abajo
+      e.preventDefault();
+      return;
+    }
+    const a = apoyado;
+    apoyado = null;
+    if (p.type !== 'pointerup' || a?.id !== p.pointerId || Math.hypot(p.clientX - a.x, p.clientY - a.y) > 12) return;
+    return accion(a.hora);
   }
-  const s = e.timeStamp;
-  accion(s > 0 && s <= ahora && ahora - s < 2000 ? s : ahora);
+  accion(horaDe(e));
 };
 
 function segunSatelite(e: EstadoAhora): string {
@@ -99,7 +112,7 @@ function midiendo(t: Trueno): TemplateResult {
       <button type="button" class="chico" @click=${() => t.cerrar()}>Cancelar</button></div>
     <div class="tr-crono" aria-hidden="true"><p><b data-tr="crono" .textContent=${cronoTexto(t)}></b> s</p>
       <p data-tr="van" .textContent=${juntar(vanTexto(t))}></p></div>
-    <button type="button" id="tr-oi" class="tr-grande" @pointerdown=${oi} @keydown=${oi} @click=${oi}>Oí el trueno</button>
+    <button type="button" id="tr-oi" class="tr-grande" @pointerdown=${oi} @pointerup=${oi} @pointercancel=${oi} @keydown=${oi} @click=${oi}>Oí el trueno</button>
     <p class="nota">Si en ${MAX_SEGUNDOS_CREIBLE} segundos no marcás nada, se corta solo.</p>`;
 }
 
@@ -135,7 +148,7 @@ function tira(t: Trueno, ms: number, e: EstadoAhora): TemplateResult {
     <button type="button" @click=${() => t.borrarCuenta()}>Cerrar</button></div>`;
   return html`<div class="tr-tira"><i class="tr-pasa" aria-hidden="true"><i data-tr="gastado" style=${`width:${gastado(ms)}`}></i></i>
     <p role="timer"><b data-tr="cuenta" .textContent=${relojito(ms)}></b> <span>para cumplir 30\u00a0minutos sin truenos</span></p>
-    <button type="button" aria-label="Borrar la cuenta de 30 minutos" @click=${() => t.borrarCuenta()}>Borrar</button></div>`;
+    <button type="button" aria-label=${t.porBorrar ? 'Confirmar: borrar la cuenta de 30 minutos' : 'Borrar la cuenta de 30 minutos'} @click=${() => t.pedirBorrar()}>${t.porBorrar ? '¿Seguro?' : 'Borrar'}</button></div>`;
 }
 
 /** Barra fija: el aviso del SMN, los dos botones de trueno y, si corre, la cuenta de 30 minutos. */
@@ -148,8 +161,8 @@ export function barra(t: Trueno, e: EstadoAhora, ahora: number): TemplateResult 
     ${ms !== null ? tira(t, ms, e) : nothing}
     <div class="barra">
       <p>No reemplaza las alertas oficiales del SMN. <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">smn.gob.ar</a></p>
-      <button type="button" id="tr-vi" class="vi" @pointerdown=${vi} @keydown=${vi} @click=${vi}>${t.midiendo ? 'Vi otro relámpago' : 'Vi un relámpago'}</button>
-      <button type="button" @pointerdown=${oi} @keydown=${oi} @click=${oi}>${t.midiendo ? 'Oí el trueno' : ms ? 'Oí otro trueno' : 'Oí un trueno'}</button>
+      <button type="button" id="tr-vi" class="vi" @pointerdown=${vi} @pointerup=${vi} @pointercancel=${vi} @keydown=${vi} @click=${vi}>${t.midiendo ? 'Vi otro relámpago' : 'Vi un relámpago'}</button>
+      <button type="button" @pointerdown=${oi} @pointerup=${oi} @pointercancel=${oi} @keydown=${oi} @click=${oi}>${t.midiendo ? 'Oí el trueno' : ms ? 'Oí otro trueno' : 'Oí un trueno'}</button>
     </div>
   </div>`;
 }
@@ -160,8 +173,8 @@ export function seccionTrueno(t: Trueno, ahora: number): TemplateResult {
   return html`<h2>¿A qué distancia cayó?</h2>
     <p class="bajada">Tocá «Vi un relámpago» apenas lo veas y «Oí el trueno» cuando lo escuches: los botones están siempre abajo. Cada 3\u00a0segundos son cerca de 1\u00a0km.</p>
     ${ms === null ? nothing : html`<p class="tr-estado">${ms
-      ? html`Último trueno marcado a las ${horaConDia(t.ultimo!, ahora)}. Faltan <b data-tr="cuenta" .textContent=${relojito(ms)}></b> para cumplir 30 minutos.`
-      : html`Pasaron 30 minutos desde el último trueno que marcaste, a las ${horaConDia(t.ultimo!, ahora)}.`}</p>`}
+      ? html`Último trueno marcado a ${lasHoras(t.ultimo!, ahora)}. Faltan <b data-tr="cuenta" .textContent=${relojito(ms)}></b> para cumplir 30 minutos.`
+      : html`Pasaron 30 minutos desde el último trueno que marcaste, a ${lasHoras(t.ultimo!, ahora)}.`}</p>`}
     ${t.mediciones.length ? html`<ul class="tr-lista">
       <li class="tit" aria-hidden="true"><span>Hora</span><span class="tr-pista">${[0, 5, 10, 15, 20].map((k) => html`<small style=${`left:${alto(k)}`}>${k === 20 ? '20\u00a0km' : k}</small>`)}</span><span>Segundos</span><span>Distancia</span></li>
       ${t.mediciones.map((m) => html`<li><span>${horaLocal(m.hora)}</span>

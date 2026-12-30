@@ -200,7 +200,10 @@ export function tendencia(serie: { t: number; km: number | null }[]): ResultadoT
   const kmh = p.length % 2 ? p[m]! : (p[m - 1]! + p[m]!) / 2;
   // Cambio neto en el lapso: menos que el tamaño de una celda no se puede distinguir de ruido
   const neto = (kmh * lapso) / 3_600_000;
-  return { tendencia: Math.abs(neto) < ERROR_DISTANCIA_KM ? 'estable' : neto < 0 ? 'acerca' : 'aleja', kmh, usadas: v.length };
+  // La mediana tarda en enterarse: si en los últimos 10 min apareció un rayo bastante más cerca, no se está alejando
+  const [x, y, z] = [v.at(-1)!.km, v.at(-2)!.km, v.at(-3)!.km];
+  const salto = x < y - ERROR_DISTANCIA_KM || Math.min(x, y) < z - ERROR_DISTANCIA_KM;
+  return { tendencia: Math.abs(neto) < ERROR_DISTANCIA_KM || (neto > 0 && salto) ? 'estable' : neto < 0 ? 'acerca' : 'aleja', kmh, usadas: v.length };
 }
 
 /** Cantidad de núcleos separados. */

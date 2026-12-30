@@ -1,6 +1,7 @@
 import { BELL_VILLE } from '../nucleo/geo';
 import type { Nivel } from '../nucleo/perfil';
 import { pedirJSON } from './red';
+import { reloj } from '../nucleo/tiempo';
 
 export const LUGAR = `latitude=${BELL_VILLE.lat}&longitude=${BELL_VILLE.lon}&timezone=America%2FArgentina%2FCordoba&timeformat=unixtime`;
 const API = 'https://api.open-meteo.com/v1/forecast';
@@ -48,7 +49,7 @@ export async function pedirPronostico(): Promise<Pronostico> {
   const horas = (r.hourly.time as number[]).map((t) => t * 1000);
   const dias = (r.daily.time as number[]).map((t) => t * 1000);
   return {
-    pedido: Date.now(),
+    pedido: reloj.ahora(),
     elevacion: r.elevation,
     actual: { ...(Object.fromEntries(ACTUALES.map((k) => [k, r.current[k] ?? null])) as Pronostico['actual']), t: r.current.time! * 1000 },
     horas,
@@ -75,7 +76,7 @@ export async function pedirPerfil(): Promise<PerfilGFS> {
   const r = await pedirJSON<Bruto>(`${API}?${LUGAR}&models=gfs_seamless&hourly=${v.join()},freezing_level_height&past_hours=2&forecast_hours=5`);
   const n = (r.hourly.time as number[]).length;
   return {
-    pedido: Date.now(),
+    pedido: reloj.ahora(),
     elevacion: r.elevation,
     horas: (r.hourly.time as number[]).map((t) => t * 1000),
     niveles: Array.from({ length: n }, (_, i) =>

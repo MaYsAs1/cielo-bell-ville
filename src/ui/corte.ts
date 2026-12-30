@@ -7,7 +7,7 @@ import type { App } from '../app/app';
 import { topesOesteEste, enPerfil, type Corte } from '../nucleo/corte';
 import { ELEVACION_M } from '../nucleo/geo';
 import type { Tropopausa } from '../nucleo/perfil';
-import { horaConDia } from '../nucleo/tiempo';
+import { edadTexto, esViejo, horaConDia, las } from '../nucleo/tiempo';
 import { css, lim, suave, type Colores } from './color';
 import { con, falta, num, procedencia, valor, type Trozo } from './piezas';
 
@@ -28,22 +28,23 @@ export const techo = (c: Corte | null) => Math.max(12.2, c?.tropo ? c.tropo.z / 
 
 interface Etiqueta { z: number; clase: string; que: Trozo }
 
-function etiquetas(app: App, c: Corte | null): Etiqueta[] {
+function etiquetas(app: App, c: Corte | null, ahora: number): Etiqueta[] {
   if (!c || !c.perfil.length) {
     // Un corte vacío parecería un cielo limpio: hay que decir que falta el dato
     return [{ z: 6300, clase: 'izq duda', que: app.perfil.pidiendo && !app.perfil.v ? 'Buscando el perfil de la atmósfera…' : html`<b>Falta el perfil de la atmósfera:</b> no se puede dibujar si hay nube ni a qué altura` }];
   }
   const out: Etiqueta[] = [];
+  const ir = app.ir.v, vieja = ir && esViejo(ir.t, ahora) ? ` La imagen es de ${edadTexto(ir.t, ahora)}.` : '';
   const rt = rangoTope(c);
   if (c.tope?.tipo === 'nube') out.push({ z: c.tope.z, clase: 'izq', que: html`Tope de la nube, ${valor('est', rt!)}` });
   if (c.tropo) out.push({ z: c.tropo.z, clase: 'izq', que: html`Tropopausa, <b>${textoTropo(c.tropo)}</b>` });
   if (c.tope?.tipo === 'nube' && c.tope.z > 6500) {
-    out.push({ z: Math.max(6400, (c.cero ?? 4000) + 1900), clase: 'izq duda', que: html`<i class="t-est g"></i>Estimado: el satélite no distingue núcleo de yunque` });
+    out.push({ z: Math.max(6400, (c.cero ?? 4000) + 1900), clase: 'izq duda', que: html`<i class="t-est g"></i>Estimado a ${ir ? las(ir.t) : 'esta hora'}: el satélite no distingue núcleo de yunque${vieja ? `.${vieja}` : ''}` });
   } else if (c.tope?.tipo === 'sin-nube') {
     const bajas = app.pronostico.v?.actual.cloud_cover ?? 0;
-    out.push({ z: 6300, clase: 'izq duda', que: html`Sin nube alta: el satélite no ve nada frío${bajas >= 40 ? '. Puede haber nubes bajas, que así no se distinguen' : ''}` });
+    out.push({ z: 6300, clase: 'izq duda', que: html`Sin nube alta a ${ir ? las(ir.t) : 'esta hora'}${bajas >= 40 ? '. Puede haber nubes bajas, que así no se distinguen' : ''}${vieja ? html`.<b>${vieja}</b>` : ''}` });
   } else if (!c.tope) out.push({ z: 6300, clase: 'izq duda', que: html`<b>Falta la imagen infrarroja:</b> no se sabe si hay nube` });
-  if (c.cero !== null) out.push({ z: c.cero, clase: 'izq', que: c.cero > 2500 ? html`Arriba de esta línea, hielo: <b>0 °C a ${km1(c.cero)}</b>` : html`<b>0 °C a ${km1(c.cero)}</b>` });
+  if (c.cero !== null) out.push({ z: c.cero, clase: 'izq', que: c.cero > 2500 ? html`Arriba de esta línea, hielo: <b>0\u00a0°C a ${km1(c.cero)}</b>` : html`<b>0\u00a0°C a ${km1(c.cero)}</b>` });
   if (c.base !== null) {
     const alta = c.base - ELEVACION_M;
     const v = valor('est', alta < 400 ? `a menos de ${con(500, 'm')}` : `cerca de ${km1(Math.round(c.base / 100) * 100)}`);
@@ -52,12 +53,12 @@ function etiquetas(app: App, c: Corte | null): Etiqueta[] {
   return out;
 }
 
-export function capas(app: App, c: Corte | null): TemplateResult {
+export function capas(app: App, c: Corte | null, ahora: number): TemplateResult {
   const alto = techo(c);
   return html`<canvas id="corte" role="img" aria-label=${describir(c)}></canvas>
     <div id="regla" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => i * 2 + 2).map((z) => html`<span class="num" data-z=${z}>${z}</span>`)}<span class="num u" data-z="0.75">km</span></div>
     <div id="etiquetas">
-      ${etiquetas(app, c).map((e) => html`<p class="et ${e.clase}" data-z=${e.z / 1000}>${e.que}</p>`)}
+      ${etiquetas(app, c, ahora).map((e) => html`<p class="et ${e.clase}" data-z=${e.z / 1000}>${e.que}</p>`)}
       <p class="et avion">Avión, ${con(AVION, 'km')}</p><p class="et everest">Everest, ${num(EVEREST, 2)}${'\u00a0'}km</p>
     </div>
     <div class="corte-alto" style=${`--techo:${alto}`}></div>`;
@@ -73,10 +74,11 @@ export function explicacion(app: App, c: Corte | null, ahora: number): TemplateR
   const i = app.horaPerfil(ahora);
   return html`<div><h2>Cómo leer el corte</h2>
     <p class="nota">Muestra ${c?.tope?.tipo === 'nube' ? 'la nube que hay' : 'el aire que hay'} sobre Bell Ville, con la misma escala a lo alto y a lo ancho; las alturas son sobre el nivel del mar. Cada línea fina es una altura: es más gruesa donde el modelo calcula más humedad y más clara donde hace más frío.</p>
-    ${c?.tope?.tipo === 'nube' ? html`<p class="nota">El satélite mide la temperatura de lo más alto de la nube (${valor('med', con(c.tope.t, '°C'))}). El tope sale de buscar a qué altura el modelo tiene esa temperatura${c.tope.perfora ? ', y acá está más fría de lo que corresponde a la tropopausa: puede ser señal de una corriente ascendente fuerte' : ''}. Lo de abajo no se ve: el rayado muestra lo que se supone, y no distingue el núcleo de la tormenta del yunque que se desparrama arriba.</p>` : nothing}
+    ${c?.tope?.tipo === 'nube' ? html`<p class="nota">El satélite mide la temperatura de lo más alto de la nube (${valor('med', con(c.tope.t, '°C'))}). El tope sale de buscar a qué altura el modelo tiene esa temperatura${c.tope.perfora ? ', y acá está más fría de lo que corresponde a la tropopausa: puede ser señal de una corriente ascendente fuerte' : ''}. Lo de abajo no se ve: el rayado muestra lo que se supone, y no distingue el núcleo de la tormenta, donde están la lluvia y los rayos más fuertes, del yunque, que es la nube alta que se desparrama alrededor.</p>` : nothing}
+    ${c?.tropo ? html`<p class="nota">La tropopausa es el techo del tiempo: ahí el aire deja de enfriarse con la altura, y las tormentas se aplastan y se abren en yunque.</p>` : nothing}
     ${c?.perfil.length && !c.tropo ? html`<p class="nota">El modelo no muestra una tropopausa clara: puede estar arriba de los ${con(16, 'km')}.</p>` : nothing}
     <p class="nota">La base se estima con la temperatura y la humedad en el suelo; con lluvia puede dar más baja que la real. El Everest es un perfil esquemático, y el avión está ampliado: a esta escala sería el puntito que tiene al lado.</p>
-    ${p && i >= 0 ? procedencia({ tipo: 'mod', por: '(perfil de altura) por GFS vía Open-Meteo', hora: p.pedido, ahora, lectura: app.perfil, limite: 90 * 60_000, horaTexto: `para las ${horaConDia(p.horas[i]!, ahora)}` })
+    ${p && i >= 0 ? procedencia({ tipo: 'mod', por: '(perfil de altura) por GFS vía Open-Meteo', hora: p.pedido, ahora, lectura: app.perfil, horaTexto: `para las ${horaConDia(p.horas[i]!, ahora)}` })
       : p ? html`<p class="falta">El perfil guardado ya no sirve para esta hora.</p>` : falta('perfil de altura', app.perfil)}
     ${ir ? procedencia({ tipo: 'med', por: '(infrarrojo) por GOES-19 vía NASA GIBS', hora: ir.t, ahora, lectura: app.ir }) : falta('imagen infrarroja', app.ir)}</div>`;
 }
@@ -110,7 +112,7 @@ export function dibujarCorte(app: App, c: Corte | null, tSuelo: number | null, c
   const km = Math.round(lim(libreAlto / alto, ancho ? 22 : 18.5, 46) * 10) / 10;
   document.documentElement.style.setProperty('--km', `${km}px`);
   document.querySelector<HTMLElement>('.corte-alto')!.style.height = `${Math.round(km * alto + aire)}px`;
-  const H = cielo.clientHeight;
+  let H = cielo.clientHeight;
   const Y = (z: number) => H - z * km;
 
   // Regla y etiquetas
@@ -121,12 +123,23 @@ export function dibujarCorte(app: App, c: Corte | null, tSuelo: number | null, c
     e.hidden = z * km > H - 12;
   }
   // De abajo hacia arriba; si dos se pisan, la de arriba sube
-  let piso = H;
-  for (const e of etis.toReversed()) {
-    const abajo = Math.min(Y(+e.dataset.z!) - 4, piso - 1);
-    e.style.top = `${Math.max(tapa + 2, abajo - e.offsetHeight)}px`;
-    piso = abajo - e.offsetHeight - 3;
+  const acomodar = () => {
+    let piso = H;
+    for (const e of etis.toReversed()) {
+      const abajo = Math.min(Y(+e.dataset.z!) - 4, piso - 1), arriba = abajo - e.offsetHeight;
+      e.style.top = `${arriba}px`;
+      piso = arriba - 3;
+    }
+    return piso;
+  };
+  // Con la letra agrandada pueden no entrar: se agrega cielo por encima
+  const faltan = tapa + 5 - acomodar();
+  if (faltan > 0) {
+    document.querySelector<HTMLElement>('.corte-alto')!.style.height = `${Math.round(km * alto + aire + faltan)}px`;
+    H = cielo.clientHeight;
+    acomodar();
   }
+  for (const e of document.querySelectorAll<HTMLElement>('#regla .num')) e.hidden = +e.dataset.z! * km > H - 12;
   const regla = ancho ? 60 : 46;
   const x0 = Math.round(W * (ancho ? 0.45 : 0.55)), X = (x: number) => x0 + x * km;
   const evX = ancho ? X(9) : W - 82;
@@ -136,9 +149,16 @@ export function dibujarCorte(app: App, c: Corte | null, tSuelo: number | null, c
   const avX = ancho ? X(-1.5) : W - avion.offsetWidth - 36;
   avion.style.left = `${avX + 24}px`;
   avion.style.top = `${Y(AVION) - avion.offsetHeight / 2}px`;
+  // Las referencias ceden el lugar si pisan un dato (letra grande, pantalla angosta)
+  const pisa = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom - 2 && a.bottom - 2 > b.top;
+  const datos = etis.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); });
+  const rAvion = avion.getBoundingClientRect(), conAvion = !datos.some((d) => pisa(new DOMRect(rAvion.left - 44, rAvion.top, rAvion.width + 44, rAvion.height), d));
+  avion.style.visibility = conAvion ? '' : 'hidden';
+  const rEverest = everest.getBoundingClientRect();
+  everest.style.visibility = datos.some((d) => pisa(rEverest, d)) || (conAvion && pisa(rEverest, rAvion)) ? 'hidden' : '';
 
   const dpr = Math.min(3, devicePixelRatio || 1);
-  const f = JSON.stringify([W, H, km, dpr, col.css['c-tinta'], css(col.cielo(5)), c?.perfil[0], c?.tropo, c?.cero, c?.base, c?.tope, app.ir.v?.t, etis.map((e) => e.style.top), tapa]);
+  const f = JSON.stringify([W, H, km, dpr, col.css['c-tinta'], css(col.cielo(5)), c?.perfil[0], c?.tropo, c?.cero, c?.base, c?.tope, app.ir.v?.t, etis.map((e) => e.style.top), tapa, conAvion, everest.style.visibility]);
   if (f === firma && cv.width) return;
   firma = f;
 
@@ -151,11 +171,13 @@ export function dibujarCorte(app: App, c: Corte | null, tSuelo: number | null, c
   // Zonas de texto: las líneas se afinan alrededor
   const caja = cv.getBoundingClientRect();
   const zonas = [...document.querySelectorAll<HTMLElement>('#etiquetas .et')].flatMap((e) => {
+    if (e.style.visibility === 'hidden') return [];
     const r = document.createRange();
     r.selectNodeContents(e);
     return [...r.getClientRects()].map((q) => [q.left - caja.left - 4, q.top - caja.top + 1, q.right - caja.left + 4, q.bottom - caja.top] as const);
   });
-  zonas.push([0, 0, W, tapa + 2], [avX - 44, Y(AVION) - 5, avX, Y(AVION) + 5]);
+  zonas.push([0, 0, W, tapa + 2]);
+  if (conAvion) zonas.push([avX - 44, Y(AVION) - 5, avX, Y(AVION) + 5]);
   const libre = (x: number, y: number) => {
     let m = 1;
     for (const r of zonas) {
@@ -226,11 +248,12 @@ export function dibujarCorte(app: App, c: Corte | null, tSuelo: number | null, c
     const x = -9 + i * 0.05, a = evX + x * km, b = Y(evH(x));
     if (libre(a, b) > 0.5) { if (abierto) g.lineTo(a, b); else g.moveTo(a, b); abierto = true; } else abierto = false;
   }
-  g.stroke();
+  if (everest.style.visibility !== 'hidden') g.stroke();
   g.restore();
 
   // Avión: ampliado, y al lado su tamaño real (unos 75 m)
   const cy = Y(AVION);
+  if (conAvion) {
   g.fillStyle = css(col.cielo(AVION)); g.strokeStyle = tinta; g.lineWidth = 1.25;
   g.beginPath(); g.arc(avX, cy, 16, 0, 7); g.fill(); g.stroke();
   g.fillStyle = tinta;
@@ -240,11 +263,17 @@ export function dibujarCorte(app: App, c: Corte | null, tSuelo: number | null, c
   g.restore();
   g.beginPath(); g.moveTo(avX - 16, cy); g.lineTo(avX - 25, cy); g.stroke();
   g.fillRect(avX - 30, cy - 0.9, Math.max(1.8, 0.075 * km), 1.8);
+  }
 
   // Niveles modelados, en trazo cortado
   const nivel = (m: number) => {
     g.strokeStyle = tinta; g.lineWidth = 1.75; g.setLineDash([9, 5]);
-    g.beginPath(); g.moveTo(regla - 8, Y(m / 1000)); g.lineTo(W, Y(m / 1000)); g.stroke();
+    // Se corta donde hay texto: con la letra grande, una etiqueta corrida puede caer sobre la línea
+    const y = Y(m / 1000), cruza = zonas.filter((z) => z[1] + 3 < y && z[3] - 3 > y && z[2] - z[0] < W - 1).sort((a, b) => a[0] - b[0]);
+    let x = regla - 8;
+    g.beginPath();
+    for (const z of [...cruza, [W, 0, W, 0] as const]) { if (z[0] > x) { g.moveTo(x, y); g.lineTo(z[0], y); } x = Math.max(x, z[2]); }
+    g.stroke();
     g.setLineDash([]);
   };
   if (c?.tropo) nivel(c.tropo.z);
@@ -277,8 +306,9 @@ export function dibujarCorte(app: App, c: Corte | null, tSuelo: number | null, c
   // Regla horizontal, a la misma escala
   const metros = document.getElementById('metros');
   if (metros) {
-    const pk = [2, 3, 4, 5].find((k) => k * km >= 82) ?? 5;
-    const marcas = (ancho ? [-15, -10, -5, 5, 10, 15, 20, 25] : [-pk, pk]).filter((k) => X(k) > regla + 40 && X(k) < W - 42);
+    const letra = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+    const pk = [2, 3, 4, 5].find((k) => k * km >= 82 * letra) ?? 5;
+    const marcas = (ancho ? [-15, -10, -5, 5, 10, 15, 20, 25] : [-pk, pk]).filter((k) => X(k) > regla + 40 * letra && X(k) < W - 42 * letra && Math.abs(k) * km > 74 * letra);
     metros.innerHTML = `<span class="aca" style="left:${x0}px">Bell Ville</span>` + marcas.map((k) => `<span style="left:${X(k)}px">${Math.abs(k)}\u00a0km ${k < 0 ? 'al oeste' : 'al este'}</span>`).join('')
       + Array.from({ length: 81 }, (_, i) => i - 40).filter((k) => X(k) > regla && X(k) < W).map((k) => `<i style="left:${X(k) - 0.5}px;height:${k % 5 ? 4 : 7}px"></i>`).join('');
   }

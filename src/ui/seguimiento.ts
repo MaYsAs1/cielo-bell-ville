@@ -4,10 +4,12 @@ import type { App } from '../app/app';
 import type { EstadoAhora } from '../nucleo/estado';
 import { nombreRumbo } from '../nucleo/geo';
 import { SEGUIR_HASTA_KM, type NucleoSeguido } from '../nucleo/nucleos';
-import { MIN, horaLocal } from '../nucleo/tiempo';
-import { con, mayuscula, minuscula, procedencia, valor, type Trozo } from './piezas';
+import S from '../datos/seguimiento.json';
+import { MIN, las } from '../nucleo/tiempo';
+import { con, mayuscula, num, minuscula, procedencia, valor, type Trozo } from './piezas';
 
-const ORDEN = { encima: 0, llega: 1, 'sin-estimar': 2, 'pasa-lejos': 3, 'se-aleja': 4 } as const;
+const ORDEN = { encima: 0, llega: 1, viene: 2, 'sin-estimar': 3, 'pasa-lejos': 4, 'se-aleja': 5 } as const;
+const pct = (x: number) => `${Math.round(x * 100)}\u00a0%`;
 const a5 = (t: number, arriba: boolean) => (arriba ? Math.ceil : Math.floor)(t / (5 * MIN)) * 5 * MIN;
 
 export function relevantes(n: NucleoSeguido[], maximo = 3): NucleoSeguido[] {
@@ -25,8 +27,9 @@ export function describirNucleo(q: NucleoSeguido): { titulo: string; mueve: Troz
       ? html`Va hacia el ${nombreRumbo(q.movimiento.hacia)} a unos ${valor('est', con(Math.round(q.movimiento.kmh / 5) * 5, 'km/h'))}.`
       : '',
     llega: l.tipo === 'encima' ? 'Quedate adentro.'
-      : l.tipo === 'llega' ? html`Si sigue igual, llegaría entre las ${valor('est', horaLocal(a5(l.desde, false)))} y las ${valor('est', horaLocal(a5(l.hasta, true)))}.`
-      : l.tipo === 'pasa-lejos' ? `Si sigue igual, pasaría a unos ${con(Math.max(10, Math.round(l.minimaKm / 5) * 5), 'km')}. Puede cambiar de rumbo: no lo tomes como seguro.`
+      : l.tipo === 'llega' ? html`Si sigue igual, llegaría entre ${valor('est', las(a5(l.desde, false)))} y ${valor('est', las(a5(l.hasta, true)))}.`
+      : l.tipo === 'viene' ? 'Viene hacia acá. Al borde le falta más de una hora, así que no doy un horario, pero puede haber rayos cerca antes.'
+      : l.tipo === 'pasa-lejos' ? 'No viene derecho hacia acá, pero puede cambiar de rumbo o pueden formarse otros núcleos: no lo tomes como seguro.'
       : l.tipo === 'se-aleja' ? 'Por ahora se mueve en otra dirección. Eso no quiere decir que ya puedas salir.'
       : l.motivo.includes('dudoso') ? 'No se puede seguir bien su movimiento, así que no hay hora de llegada.' : `Sin hora de llegada. ${l.motivo}`,
   };
@@ -55,6 +58,6 @@ export function seguimiento(app: App, e: EstadoAhora, ahora: number): TemplateRe
       : d.ventanas.length < 3 ? html`<p class="nota">Hacen falta los últimos 30 minutos de rayos para seguir las tormentas${app.ahorro ? '. Con el ahorro de datos se juntan de a poco' : '. Se están bajando'}.</p>`
       : !r.length ? html`<p class="nota">No hay núcleos con rayos a menos de ${con(SEGUIR_HASTA_KM, 'km')}${lejos ? `, aunque sí más lejos (${lejos})` : ''}. Una tormenta también puede formarse acá mismo, sin venir de ningún lado.</p>`
       : html`${listaNucleos(n)}
-        <details><summary>Cuánto le acierta</summary><p class="nota">Se probó con la tormenta del 30/12/2026, simulando pueblos cada 25 km. Dio una hora 97 veces: en el 96 % hubo rayos a menos de 10 km dentro de la hora, y en el 86 % llegaron en el horario dado, que en promedio abarca 35 minutos. Pero cuando dijo que un núcleo se alejaba, igual hubo rayos a menos de 10 km dentro de la hora el 44 % de las veces, por otros núcleos o por cambios de rumbo. Es una sola noche: en otras puede andar peor.</p></details>`}
+        <details><summary>Cuánto le acierta</summary><p class="nota">Se probó con la tormenta del 30/12/2026, simulando pueblos cada 25 km. Dio un horario ${num(S.avisos)} veces: en el ${pct(S.llegaronEnLaHora)} hubo rayos a menos de 10 km dentro de la hora, y en el ${pct(S.dentroDelHorario)} llegaron en el horario dado, que en promedio abarca ${S.anchoMedioMin} minutos. Cuando dijo que una venía pero sin horario, hubo rayos cerca dentro de la hora el ${pct(S.vienePeroSinHora)} de las veces. Y cuando dijo que se alejaban o que no venían derecho, igual los hubo el ${pct(S.seAlejaPeroLlego)} y el ${pct(S.pasaLejosPeroLlego)}. Es una sola noche: en otras puede andar peor.</p></details>`}
     ${d ? procedencia({ tipo: 'est', por: 'por esta página con los rayos de GOES-19', hora: d.fin, ahora }) : nothing}`;
 }

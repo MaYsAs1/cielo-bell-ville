@@ -18,7 +18,7 @@ const datos = (kms: (number | null | undefined)[], rumbo = 180, fin = FIN): Dato
 
 describe('frase de estado', () => {
   it('el ejemplo del pedido', () => {
-    const e = evaluar(datos([31, 27, 24, 20, 17, 15]), AHORA);
+    const e = evaluar(datos([34, 31, 26, 21, 17, 15]), AHORA);
     expect(e.titulo).toBe('Rayos a unos 30 km al sur, alejándose');
     expect(e.hora).toBe(FIN);
     // Hubo rayos a 15 km hace menos de 30 min: el riesgo no puede bajar
@@ -43,6 +43,60 @@ describe('frase de estado', () => {
     const e = evaluar(datos([null, null, null, 12, 9, 14]), AHORA);
     expect(e.nivel).toBe('alto');
     expect(e.titulo).not.toMatch(/300 km/);
+  });
+});
+
+describe('el título mira 10 minutos y no esconde lo reciente', () => {
+  it('un rayo de hace 7 min bastante más cerca manda sobre el último', () => {
+    const e = evaluar(datos([120, 70, 75, 72, 78, 80], 90), AHORA);
+    expect(e.titulo).toMatch(/^Rayos a unos 70 km al este/);
+    expect(e.km).toBe(70);
+    expect(e.desde).toBe(FIN - 10 * MIN);
+  });
+  it('no dice "alejándose" si acaba de aparecer uno mucho más cerca', () => {
+    for (const d of [[32, 100, 85, 70, 55, 40], [100, 32, 85, 70, 55, 40]]) expect(evaluar(datos(d), AHORA).titulo).toBe('Rayos a unos 30 km al sur');
+  });
+  it('si el riesgo sale de un rayo anterior, lo explica en vez de hablar de "esta distancia"', () => {
+    const e = evaluar(datos([55, 52, 15, 14, 20, 30]), AHORA);
+    expect(e.nivel).toBe('alto');
+    expect(e.consejo).toMatch(/^Hubo rayos a unos 15 km cerca de las 02:06/);
+    expect(e.consejo).not.toMatch(/esta distancia/);
+  });
+  it('una ventana incompleta no tapa el rayo de hace un rato', () => {
+    const d = datos([null, null, 6, 12, 20, 30]);
+    d.ventanas[0]!.cobertura = 11 / 15;
+    const e = evaluar(d, AHORA);
+    expect(e.nivel).toBe('alto');
+    expect(e.titulo).toBe('Hubo rayos a menos de 10 km');
+    expect(e.detalle.join(' ')).toMatch(/solo una parte/);
+  });
+  it('si falta aunque sea una parte chica, lo aclara', () => {
+    const d = datos([null, null, null, null, null, null]);
+    d.ventanas[0]!.cobertura = 12 / 15;
+    expect(evaluar(d, AHORA).detalle.join(' ')).toMatch(/Falta leer una parte chica/);
+  });
+  it('rayos a 80 km hace 15 min no es "sin rayos a menos de 300 km"', () => {
+    const e = evaluar(datos([null, null, 80, 82, 90, null]), AHORA);
+    expect(e.titulo).toBe('Sin rayos en los últimos 10 minutos');
+    expect(e.nivel).toBe('vigilancia');
+    expect(e.km).toBe(80);
+  });
+});
+
+describe('un dato atrasado no se presenta como de ahora', () => {
+  it('de hace 14 min: con sus horas y sin "riesgo bajo"', () => {
+    const e = evaluar(datos([null, null, null, null, null, null], 180, AHORA - 14 * MIN), AHORA);
+    expect(e.titulo).toBe('Sin rayos detectados entre la 01:38 y las 02:08');
+    expect(e.nombreNivel).toBe('Falta confirmar');
+    expect(e.detalle.join(' ')).toMatch(/a las 02:08, hace 14 min/);
+  });
+  it('de ayer', () => {
+    expect(evaluar(datos([12, 12], 180, AHORA - 24 * 60 * MIN), AHORA).titulo).toBe('El dato de rayos es viejo, de las 02:22 de ayer');
+  });
+  it('del futuro: el reloj del teléfono está mal y no se sabe la edad', () => {
+    const e = evaluar(datos([55, 60], 180, AHORA + 60 * MIN), AHORA);
+    expect(e.nivel).toBe('sin-dato');
+    expect(e.detalle.join(' ')).toMatch(/fecha y la hora/);
   });
 });
 
@@ -76,7 +130,7 @@ describe('cuando falta el dato nunca dice "sin rayos"', () => {
     for (const k of [null, 12]) {
       const e = evaluar(datos([k, k], 180, AHORA - 45 * MIN), AHORA);
       nunca(e.titulo);
-      expect(e.titulo).toMatch(/viejo, de las 01:37/);
+      expect(e.titulo).toMatch(/viejo, de la 01:37/);
       expect(e.nivel).toBe('sin-dato');
       expect(e.km).toBeNull();
     }

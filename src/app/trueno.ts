@@ -18,8 +18,9 @@ const CARTEL_MS = HORA;
 const REBOTE_MS = 350;
 const MAXIMO = 8;
 
-function leer(a: Storage | undefined, k: string): unknown {
-  try { return JSON.parse(a?.getItem(k) ?? 'null'); } catch { return null; }
+// Con el almacenamiento bloqueado, ya nombrarlo da error: por eso se pasa una función
+function leer(a: () => Storage, k: string): unknown {
+  try { return JSON.parse(a().getItem(k) ?? 'null'); } catch { return null; }
 }
 function escribir(a: () => Storage, k: string, v: unknown): void {
   try { v === null ? a().removeItem(k) : a().setItem(k, JSON.stringify(v)); } catch { /* modo privado */ }
@@ -51,9 +52,9 @@ export class Trueno {
    * @param pintar escribe los números que corren, sin volver a dibujar toda la página
    */
   constructor(private readonly cambio: () => void, readonly temperatura: () => number | null, private readonly pintar: (t: Trueno) => void = () => {}) {
-    const u = leer(globalThis.localStorage, CLAVE_ULTIMO);
+    const u = leer(() => localStorage, CLAVE_ULTIMO);
     if (typeof u === 'number' && u <= Date.now() + MIN && Date.now() - u < ESPERA_MS + CARTEL_MS) this.ultimo = u;
-    const m = leer(globalThis.sessionStorage, CLAVE_MEDICIONES);
+    const m = leer(() => sessionStorage, CLAVE_MEDICIONES);
     if (Array.isArray(m)) this.mediciones = m as Medicion[];
     this.cumplido = this.restante() === 0;
     this.andar();
@@ -109,7 +110,17 @@ export class Trueno {
     this.avisar(midiendo ? 'Medición cancelada.' : '');
   }
 
+  /** Está pegado a «Oí otro trueno»: se borra recién con un segundo toque, dentro de 4 segundos. */
+  porBorrar = false;
+  pedirBorrar(): void {
+    if (this.porBorrar) return this.borrarCuenta();
+    this.porBorrar = true;
+    setTimeout(() => { this.porBorrar = false; this.cambio(); }, 4000);
+    this.cambio();
+  }
+
   borrarCuenta(): void {
+    this.porBorrar = false;
     this.ultimo = null;
     escribir(() => localStorage, CLAVE_ULTIMO, null);
     this.avisar('Cuenta de 30 minutos borrada.');

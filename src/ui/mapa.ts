@@ -9,9 +9,9 @@ import { COBERTURA_MINIMA, minutosVistos } from '../nucleo/estado';
 import { BELL_VILLE, aAngulos, aLatLon, aPlano, dePlano, nombreRumbo } from '../nucleo/geo';
 import type { NucleoSeguido } from '../nucleo/nucleos';
 import { topeNube, type Nivel } from '../nucleo/perfil';
-import { MIN, edadTexto, horaConDia, horaLocal } from '../nucleo/tiempo';
+import { MIN, edadTexto, esViejo, horaConDia, horaLocal, las, lasHoras, reloj } from '../nucleo/tiempo';
 import { css, lim, mix, rgb, type Colores, type OKLCH } from './color';
-import { con, falta, procedencia } from './piezas';
+import { con, falta, mayuscula, procedencia } from './piezas';
 
 export const ALCANCES = [30, 110, 250] as const;
 type Linea = [number, number][];
@@ -76,7 +76,7 @@ export class Mapa {
   }
 
   async pedirHistoria(): Promise<void> {
-    const d = this.app.rayos.v, ahora = Date.now();
+    const d = this.app.rayos.v, ahora = reloj.ahora();
     const fresco = d && ahora - d.fin < 30 * MIN;
     this.cuadro = null;
     await this.app.historia.cargar(fresco ? d.fin : Math.floor(ahora / (5 * MIN)) * 5 * MIN, !!fresco, this.app.ir.v, 250);
@@ -178,7 +178,12 @@ export class Mapa {
     g.strokeStyle = halo; g.lineWidth = 5; g.beginPath(); g.moveTo(X(-izq), W / 2); g.lineTo(X(dere), W / 2); g.stroke();
     g.strokeStyle = tinta; g.lineWidth = 2.2; g.beginPath(); g.moveTo(X(-izq), W / 2 - 5); g.lineTo(X(-izq), W / 2); g.lineTo(X(dere), W / 2); g.lineTo(X(dere), W / 2 - 5); g.stroke();
 
-    rotulo('Bell Ville', W / 2, W / 2 - (al === 30 ? 17 : al === 110 ? 12 : 13), 'center', gruesa, true);
+    // El nombre, arriba o abajo del centro: donde tape menos rayos
+    g.font = gruesa;
+    const mitad = g.measureText('Bell Ville').width / 2 + 5, alto = al === 30 ? 17 : al === 110 ? 12 : 13;
+    const tapados = (y: number) => nuevas.filter((q) => Math.abs(X(q.e) - W / 2) < mitad + tam && Math.abs(Y(q.n) - y) < 10 + tam).length;
+    const yNombre = [W / 2 - alto, W / 2 + alto + 3].reduce((a, b) => (tapados(b) < tapados(a) ? b : a));
+    rotulo('Bell Ville', W / 2, yNombre, 'center', gruesa, true);
     for (const r of [10, 50, 100]) if (r * e <= W * 0.5 - 6 && r * e > 24) rotulo(`${r} km`, W / 2, Y(-r), 'center', '620 13px Archivo, system-ui, sans-serif', true);
     rotulo('N ↑', W - 10, 16, 'right', gruesa, true);
 
@@ -204,9 +209,19 @@ export class Mapa {
       if (pob < minimo) continue;
       const q = aPlano({ lat: la, lon: lo }), x = X(q.e), y = Y(q.n);
       if (Math.abs(q.e) > al * 0.98 || Math.abs(q.n) > al * 0.98) continue;
+      const cuadro: [number, number, number, number] = [x - 4, y - 4, x + 4, y + 4];
+      if (cajas.some((q2) => cuadro[0] < q2[2] && cuadro[2] > q2[0] && cuadro[1] < q2[3] && cuadro[3] > q2[1])) continue;
       const puesto = rotulo(n, x + 8, y, 'left', fina) || rotulo(n, x - 8, y, 'right', fina) || rotulo(n, x, y + 15, 'center', fina) || rotulo(n, x, y - 14, 'center', fina);
       if (!puesto) continue;
+      cajas.push(cuadro);
       g.fillStyle = halo; g.fillRect(x - 4, y - 4, 8, 8); g.fillStyle = tinta; g.fillRect(x - 2.5, y - 2.5, 5, 5);
+    }
+
+    // Ningún nombre puede tapar el rayo más cercano
+    const cerca = nuevas.filter((q) => (v.t - q.fin) / MIN < 9.5).reduce<{ e: number; n: number } | null>((a, q) => (!a || Math.hypot(q.e, q.n) < Math.hypot(a.e, a.n) ? q : a), null);
+    if (cerca && al !== 30 && Math.hypot(cerca.e, cerca.n) < al) {
+      g.fillStyle = css(col.tinta.rayo); g.strokeStyle = halo; g.lineWidth = 1.5;
+      g.beginPath(); g.arc(X(cerca.e), Y(cerca.n), Math.max(3, tam * 1.1), 0, 7); g.fill(); g.stroke();
     }
 
     if (this.tocado) {
@@ -310,10 +325,17 @@ function contar(rayos: Ventana[]): [number, number, number] {
 export function seccionMapa(app: App, m: Mapa, v: Vista, ahora: number, col: Colores): TemplateResult {
   const h = app.historia, vivo = m.cuadro === null;
   const [a, b, c] = contar(v.rayos);
-  const vistos = minutosVistos(v.rayos, v.t), lapso = `${vivo ? 'últimos ' : ''}${vistos} minutos${vivo ? '' : ' previos'}`;
+  const vistos = minutosVistos(v.rayos, v.t);
+  // Con horas y no "los últimos 30 minutos": el dato puede tener un rato, o ser la copia de ayer
+  const buenas = v.rayos.filter((q) => q.cobertura >= COBERTURA_MINIMA), desde = Math.min(v.t, ...buenas.map((q) => q.inicio));
+  const viejo = vivo && !!vistos && esViejo(v.t, ahora);
+  const lapso = `entre ${las(desde)} y ${lasHoras(v.t, ahora)}`;
+  const sinVer = Math.round((v.t - desde) / MIN) - vistos;
   // Un mapa liso parecería un cielo limpio: lo que falta se dice encima
   const cargando = vivo && (app.rayos.pidiendo || app.ir.pidiendo) && !app.rayos.error && !app.ir.error;
-  const avisosMapa = cargando ? [] : [v.sinRayos ? 'Falta el dato de rayos.' : '', v.ir ? '' : 'Falta la imagen de nubes.'].filter(Boolean);
+  const buscando = [v.sinRayos ? 'rayos' : '', v.ir ? '' : 'nubes'].filter(Boolean).join(' y ');
+  const avisosMapa = cargando ? (buscando ? [`Buscando ${buscando}…`] : [])
+    : [viejo ? `Rayos de ${lasHoras(v.t, ahora)}: dato viejo.` : v.sinRayos ? 'Falta el dato de rayos.' : '', v.ir ? '' : 'Falta la imagen de nubes.'].filter(Boolean);
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const f = h.faltantes, T = h.tiempos;
   const tocar = (ev: PointerEvent) => {
@@ -321,16 +343,24 @@ export function seccionMapa(app: App, m: Mapa, v: Vista, ahora: number, col: Col
     m.tocado = { e: (((ev.clientX - r.left) / r.width) * 2 - 1) * m.alcance, n: (1 - ((ev.clientY - r.top) / r.height) * 2) * m.alcance };
     app.cambio();
   };
+  const mover = (ev: KeyboardEvent) => {
+    const paso = m.alcance / 15, q = ({ ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, [number, number]>)[ev.key];
+    if (!q) return;
+    ev.preventDefault();
+    const lim2 = (x: number) => Math.max(-m.alcance, Math.min(m.alcance, x));
+    m.tocado = { e: lim2((m.tocado?.e ?? 0) + q[0] * paso), n: lim2((m.tocado?.n ?? 0) + q[1] * paso) };
+    app.cambio();
+  };
   const ir = (i: number) => { m.parar(); m.cuadro = Math.max(0, Math.min(T.length - 1, i)); app.cambio(); };
   const p = m.tocado, d = p && Math.hypot(p.e, p.n);
   return html`<div class="cab"><h2>Visto desde arriba</h2>
       <p class="bajada">${!vistos ? (vivo && !app.rayos.v && !app.rayos.error ? 'Buscando rayos…' : 'No hay dato de rayos para mostrar en el mapa.')
-        : a + b + c === 0 ? (v.sinRayos ? 'El dato de rayos está incompleto.' : `Sin rayos detectados a menos de ${con(100, 'km')} en los ${lapso}.`)
-        : html`Zonas con rayos en los ${lapso}: <b>${a}</b> a menos de 10 km, <b>${b}</b> entre 10 y 50, <b>${c}</b> entre 50 y 100. Cada zona es una celda del sensor, de unos 8 por 10 km.`}</p></div>
+        : a + b + c === 0 ? (v.sinRayos ? 'El dato de rayos está incompleto.' : `${mayuscula(lapso)} no se detectaron rayos a menos de ${con(100, 'km')}.`)
+        : html`Zonas con rayos ${lapso}: <b>${a}</b> a menos de 10 km, <b>${b}</b> entre 10 y 50, <b>${c}</b> entre 50 y 100. Cada zona es una celda del sensor, de unos 8 por 10 km.`}${vistos && sinVer >= 5 ? ` De ese rato faltan ver ${sinVer} minutos.` : ''}${viejo ? html` <b>No se sabe qué pasa ahora.</b>` : ''}</p></div>
     <div class="escalas" role="group" aria-label="Alcance del mapa">${ALCANCES.map((k) => html`<button type="button" aria-pressed=${k === m.alcance} @click=${() => { m.alcance = k; m.tocado = null; app.cambio(); }}>${con(k, 'km')}</button>`)}</div>
-    <div class="mapa"><canvas id="mapa" role="img" aria-label=${`Mapa de ${m.alcance} km alrededor de Bell Ville a las ${horaLocal(v.t)}. ${a + b + c} zonas con rayos a menos de 100 km.`} @click=${tocar}></canvas>
+    <div class="mapa"><canvas id="mapa" role="img" aria-label=${`Mapa de ${m.alcance} km alrededor de Bell Ville a las ${horaLocal(v.t)}. ${a + b + c} zonas con rayos a menos de 100 km. Con las flechas se mide la distancia a un punto.`} tabindex="0" @click=${tocar} @keydown=${mover}></canvas>
       ${vivo ? nothing : html`<p class="cuando"><b>${horaLocal(v.t)}</b> ${edadTexto(v.t, ahora)}</p>`}
-      ${avisosMapa.length ? html`<p class="hueco">${avisosMapa.join(' ')}</p>` : nothing}</div>
+      ${avisosMapa.length ? html`<p class=${cargando ? 'hueco busca' : 'hueco'} role="status">${avisosMapa.join(' ')}</p>` : nothing}</div>
     <p class="punto" aria-live="polite">${p ? html`Ese punto está a <b>${con(d, 'km')}</b> ${d! < 1 ? '' : `al ${nombreRumbo((Math.atan2(p.e, p.n) * 180) / Math.PI)}`}.` : 'Tocá el mapa para medir una distancia.'}</p>
     <div class="tiempo-mapa">${h.estado === 'lista' ? html`
         ${quieto ? html`<button type="button" class="chico" aria-label="Cinco minutos antes" @click=${() => ir((m.cuadro ?? T.length - 1) - 1)}>−5 min</button>`
@@ -342,7 +372,7 @@ export function seccionMapa(app: App, m: Mapa, v: Vista, ahora: number, col: Col
       : html`<button type="button" class="chico" @click=${() => void m.pedirHistoria()}>Ver las últimas 2 horas</button><span class="nota">Baja unos 8 MB.</span>`}</div>
     ${h.estado === 'lista' && (f.ir.length || f.rayos.length) ? html`<p class="falta">No se pudieron traer estas imágenes: ${[...f.rayos.map((t) => `rayos ${horaLocal(t)}`), ...f.ir.map((t) => `infrarrojo ${horaLocal(t)}`)].join(', ')}.</p>` : nothing}
     ${h.estado === 'lista' && ahora - h.fin > 10 * MIN ? html`<p class="nota">La animación termina a las ${horaLocal(h.fin)}. <button type="button" class="enlace" @click=${() => void m.pedirHistoria()}>Traer lo nuevo</button></p>` : nothing}
-    <ul class="edades"><li><i style="width:12px;height:12px;background:var(--rayo)"></i>Rayos de hace menos de 10 min</li><li><i style="width:10px;height:10px;background:var(--rayo2)"></i>10 a 20</li><li><i style="width:8px;height:8px;background:var(--rayo3)"></i>20 a 30</li></ul>
+    <ul class="edades"><li><i style="width:12px;height:12px;background:var(--rayo)"></i>Rayos de ${horaLocal(v.t - 10 * MIN)} a ${horaLocal(v.t)}</li><li><i style="width:10px;height:10px;background:var(--rayo2)"></i>${horaLocal(v.t - 20 * MIN)} a ${horaLocal(v.t - 10 * MIN)}</li><li><i style="width:8px;height:8px;background:var(--rayo3)"></i>${horaLocal(v.t - 30 * MIN)} a ${horaLocal(v.t - 20 * MIN)}</li></ul>
     <div class="nubes" aria-hidden="true"><i style=${`background:linear-gradient(90deg,${[5, -15, -35, -55, -75].map((t) => css(colorNube(t, col.oscuro))).join()})`}></i><span>sin nube alta</span><span>−35 °C</span><span>−75 °C, muy alta</span></div>
     ${app.rayos.v && vivo ? procedencia({ tipo: 'med', por: '(rayos) por GOES-19', hora: v.t, ahora, lectura: app.rayos }) : vivo ? falta('dato de rayos', app.rayos)
       : html`<p class="pro"><i class="t-med"></i><b>Medido</b> (rayos) por GOES-19, ${horaConDia(v.t, ahora)}. Las imágenes de la animación son más chicas y pueden no mostrar algún rayo suelto.</p>`}

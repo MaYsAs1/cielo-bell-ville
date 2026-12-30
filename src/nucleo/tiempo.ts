@@ -7,6 +7,22 @@ export const DIA = 24 * HORA;
 /** A partir de esta antigüedad todo dato se marca como viejo. */
 export const LIMITE_VIEJO = 30 * MIN;
 
+/**
+ * Reloj de la página. Si el del teléfono atrasa, un dato viejo parecería recién llegado; lo delata el satélite,
+ * que no puede haber visto el futuro. Un reloj adelantado hace ver los datos más viejos: ese error es para el lado seguro.
+ */
+let desfase = 0;
+export const reloj = {
+  ahora: () => Date.now() + desfase,
+  /** Cuánto atrasa el teléfono, ms; 0 si no se nota */
+  get desfase() { return desfase; },
+  /** @param dato hora del dato más nuevo que la fuente acaba de publicar */
+  ajustar(dato: number): void {
+    const d = dato - Date.now();
+    desfase = d > 2 * MIN ? d + 15_000 : 0;
+  },
+};
+
 const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('es-AR', { timeZone: ZONA, hour12: false, hourCycle: 'h23', ...o });
 const F_HORA = fmt({ hour: '2-digit', minute: '2-digit' });
 const F_DIA = fmt({ weekday: 'long' });
@@ -37,6 +53,18 @@ export function horaConDia(t: number, ahora: number): string {
   if (claveDia(t) === claveDia(ahora - DIA)) return `ayer ${h}`;
   if (claveDia(t) === claveDia(ahora + DIA)) return `mañana ${h}`;
   return `${diaCorto(t)} ${fechaCorta(t)} ${h}`;
+}
+
+/** Para usar después de una preposición: "las 02:13", "la 01:13". */
+export const las = (t: number) => `${partesLocales(t).hora === 1 ? 'la' : 'las'} ${horaLocal(t)}`;
+
+/** Lo mismo con el día si no es hoy: "las 23:50 de ayer", "las 10:00 del lun 28/12". */
+export function lasHoras(t: number, ahora: number): string {
+  const k = claveDia(t);
+  if (k === claveDia(ahora)) return las(t);
+  if (k === claveDia(ahora - DIA)) return `${las(t)} de ayer`;
+  if (k === claveDia(ahora + DIA)) return `${las(t)} de mañana`;
+  return `${las(t)} del ${diaCorto(t)} ${fechaCorta(t)}`;
 }
 
 /** "recién", "hace 12 min", "hace 2 h 5 min", "hace 3 días". */

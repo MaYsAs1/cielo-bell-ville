@@ -1,12 +1,13 @@
 /** Avisos de rayos cerca, con la página abierta. La decisión es pura (`decidir`); el resto habla con el navegador. */
 import { distanciaTexto, type EstadoAhora } from '../nucleo/estado';
-import { MIN, horaConDia } from '../nucleo/tiempo';
+import { MIN, lasHoras } from '../nucleo/tiempo';
 
 export const CERCA_KM = 30;
 export const ENCIMA_KM = 10;
 /** Sin rayos cerca durante este tiempo, el próximo cuenta como nuevo */
 const PAUSA_MS = 30 * MIN;
-const SIN_DATO_MS = 10 * MIN;
+/** El dato directo llega en segundos; la imagen de respaldo, hasta 30 min tarde */
+const SIN_DATO_MS = 10 * MIN, SIN_DATO_IMAGEN_MS = 30 * MIN;
 
 export interface Memoria {
   /** Lo más grave que ya se avisó: 0 nada, 1 a menos de 30 km, 2 a menos de 10 km */
@@ -22,19 +23,18 @@ export interface Aviso { tipo: 'cerca' | 'encima' | 'sin-dato' | 'prueba'; titul
 
 /** Dado lo que ya se avisó y el estado de ahora, si hay que avisar y qué. Nunca avisa que algo terminó. */
 export function decidir(m: Memoria, e: EstadoAhora, ahora: number): { memoria: Memoria; aviso: Aviso | null } {
-  if (e.km === null) {
-    const sinDatoDesde = m.sinDatoDesde ?? ahora;
-    const avisar = !m.avisadoSinDato && ahora - sinDatoDesde > SIN_DATO_MS;
-    return {
-      memoria: { ...m, sinDatoDesde, avisadoSinDato: m.avisadoSinDato || avisar },
-      aviso: avisar ? { tipo: 'sin-dato', titulo: 'Me quedé sin datos de rayos', texto: `Desde las ${horaConDia(sinDatoDesde, ahora)} no se sabe si hay rayos cerca. Si oís truenos, quedate adentro.` } : null,
-    };
-  }
-  const memoria: Memoria = { ...m, sinDatoDesde: null, avisadoSinDato: false };
-  if (e.km >= CERCA_KM) return { memoria, aviso: null };
+  // Lo que no se sabe empieza donde termina el último dato, no cuando la página se dio cuenta
+  const limite = e.origen === 'imagen' ? SIN_DATO_IMAGEN_MS : SIN_DATO_MS;
+  const atrasado = e.hora !== null && ahora - e.hora > limite;
+  const sinDatoDesde = e.km === null ? Math.min(m.sinDatoDesde ?? ahora, e.hora ?? ahora) : atrasado ? e.hora : null;
+  const avisar = sinDatoDesde !== null && !m.avisadoSinDato && ahora - sinDatoDesde > limite;
+  const memoria: Memoria = { ...m, sinDatoDesde, avisadoSinDato: sinDatoDesde !== null && (m.avisadoSinDato || avisar) };
+  const falta: Aviso | null = avisar
+    ? { tipo: 'sin-dato', titulo: 'Me quedé sin datos de rayos', texto: `Desde ${lasHoras(sinDatoDesde, ahora)} no se sabe si hay rayos cerca. Si oís truenos, quedate adentro.` } : null;
+  if (e.km === null || e.km >= CERCA_KM) return { memoria, aviso: falta };
 
   const t = e.hora ?? ahora;
-  // Sin rayos en los últimos 5 minutos pero sí hace un rato, `evaluar` informa los de hace un rato y el título empieza con "Sin rayos"
+  // Sin rayos en los últimos minutos pero sí hace un rato, `evaluar` informa los de hace un rato y el título empieza con "Sin rayos"
   const vigente = e.titulo.startsWith('Rayos');
   const pausa = m.ultimoCerca === null ? Infinity : t - m.ultimoCerca;
   // Los de hace un rato solo cuentan como nuevos si seguro no son los que ya se avisaron
@@ -43,13 +43,13 @@ export function decidir(m: Memoria, e: EstadoAhora, ahora: number): { memoria: M
   const avisado = nuevo ? 0 : m.avisado;
   const nivel = e.km < ENCIMA_KM ? 2 : 1;
   memoria.avisado = Math.max(avisado, nivel) as 1 | 2;
-  if (nivel <= avisado) return { memoria, aviso: null };
+  if (nivel <= avisado) return { memoria, aviso: falta };
   return {
     memoria,
     aviso: {
       tipo: nivel === 2 ? 'encima' : 'cerca',
       titulo: vigente ? e.titulo : `Hubo rayos ${distanciaTexto(e.km)} hace un rato`,
-      texto: `${vigente ? e.consejo : 'Quedate bajo techo: puede haber más.'} Dato del satélite de las ${horaConDia(t, ahora)}.`,
+      texto: `${vigente ? e.consejo : 'Quedate bajo techo: puede haber más.'} Dato del satélite de ${lasHoras(t, ahora)}.`,
     },
   };
 }
@@ -125,7 +125,7 @@ export class Avisos {
     if (despues !== antes) escribir('avisos-memoria', despues);
     if (aviso) this.dar(aviso);
     // Si volvieron los datos, decir que faltan sería mentira
-    else if (this.visible?.tipo === 'sin-dato' && e.km !== null) this.cerrar();
+    else if (this.visible?.tipo === 'sin-dato' && memoria.sinDatoDesde === null) this.cerrar();
   }
 
   probar(): void {

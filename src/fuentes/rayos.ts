@@ -7,7 +7,7 @@ import { ALTURA_RAYOS_M, BELL_VILLE, SSA, aPixel, aPlano, dePixel, distanciaKm, 
 import { RADIO_DETECCION_KM, detectarRayos, masCercano, validarImagen, type Raster, type RayoCercano } from '../nucleo/glm';
 import { FormatoInesperado, interpretarListado, leerEventos, type ArchivoGLM } from '../nucleo/glmcrudo';
 import type { Celda } from '../nucleo/nucleos';
-import { HORA, MIN, aSello, deSello } from '../nucleo/tiempo';
+import { MIN, aSello, deSello, reloj } from '../nucleo/tiempo';
 import { guardar, recuperar } from './guardado';
 import { ErrorFuente, mensajeDe, pedir, porTandas } from './red';
 
@@ -39,9 +39,14 @@ export { COBERTURA_MINIMA } from '../nucleo/estado';
 const BUCKET = 'https://noaa-goes19.s3.amazonaws.com/';
 const CDN = 'https://cdn.star.nesdis.noaa.gov/GOES19/GLM/SECTOR/ssa/EXTENT3/';
 const POR_VENTANA = 15;
+/** Una pasada no puede durar más que esto: si la conexión anda mal, importa más volver a mirar lo último que completar la historia. */
+const TOPE_PASADA = 45_000;
 
 /** Junta eventos en la grilla de celdas del sensor (bloques de 2x2 píxeles de la imagen SSA). */
-export function aCeldas(eventos: readonly Punto[]): Celda[] {
+export const aCeldas = (eventos: readonly Punto[]) => deCuentas([contar(eventos)]);
+
+/** Eventos por celda. Se hace una sola vez por archivo: con una tormenta encima son decenas de miles. */
+function contar(eventos: readonly Punto[]): Map<number, number> {
   const m = new Map<number, number>();
   for (const e of eventos) {
     const p = aPixel(SSA, e, ALTURA_RAYOS_M);
@@ -49,67 +54,80 @@ export function aCeldas(eventos: readonly Punto[]): Celda[] {
     const k = Math.floor(Math.round(p.px) / 2) * 4096 + Math.floor((Math.round(p.py) - 1) / 2);
     m.set(k, (m.get(k) ?? 0) + 1);
   }
+  return m;
+}
+
+/** Dónde queda cada celda, en km. Son siempre las mismas. */
+const lugares = new Map<number, { e: number; n: number } | null>();
+function lugar(k: number) {
+  let q = lugares.get(k);
+  if (q === undefined) {
+    const p = dePixel(SSA, Math.floor(k / 4096) * 2 + 0.5, (k % 4096) * 2 + 1.5, ALTURA_RAYOS_M);
+    lugares.set(k, (q = p && aPlano(p)));
+  }
+  return q;
+}
+
+function deCuentas(cuentas: readonly Map<number, number>[]): Celda[] {
+  const m = new Map<number, number>();
+  for (const c of cuentas) for (const [k, n] of c) m.set(k, (m.get(k) ?? 0) + n);
   const out: Celda[] = [];
   for (const [k, n] of m) {
-    const q = dePixel(SSA, Math.floor(k / 4096) * 2 + 0.5, (k % 4096) * 2 + 1.5, ALTURA_RAYOS_M);
-    if (!q) continue;
-    const { e, n: norte } = aPlano(q);
-    out.push({ e, n: norte, peso: 1 + Math.min(26, Math.round(4 * Math.log(n))) });
+    const q = lugar(k);
+    if (q) out.push({ e: q.e, n: q.n, peso: 1 + Math.min(26, Math.round(4 * Math.log(n))) });
   }
   return out;
 }
 
 /* ---------------- Dato crudo ---------------- */
 
-interface Leido extends ArchivoGLM { eventos: Punto[] }
-interface Copia extends ArchivoGLM { pos: Float32Array }
-const CLAVE_LEIDOS = 'rayos-leidos-1';
+interface Leido extends ArchivoGLM { cuentas: Map<number, number>; cercano: RayoCercano | null }
+const CLAVE_LEIDOS = 'rayos-leidos-2';
 
 export class RayosCrudos {
   private leidos = new Map<string, Leido>();
-  private fallas = new Map<string, number>();
+  private fallas = new Map<string, { n: number; desde: number }>();
   private avisoFormato: string | null = null;
   private previos: Promise<void> | null = null;
 
   /** Los archivos ya leídos se guardan: recargar la página no vuelve a bajar los 30 minutos (unos 6 MB). */
   private async recuperarLeidos(): Promise<void> {
-    const g = await recuperar<Copia[]>(CLAVE_LEIDOS);
+    const g = await recuperar<Leido[]>(CLAVE_LEIDOS);
     const limite = Date.now() - 40 * MIN;
     if (!Array.isArray(g?.v)) return;
-    for (const { pos, ...a } of g.v) {
-      if (!(a.fin > limite) || !(pos instanceof Float32Array)) continue;
-      this.leidos.set(a.clave, { ...a, eventos: Array.from({ length: pos.length / 2 }, (_, i) => ({ lat: pos[i * 2]!, lon: pos[i * 2 + 1]! })) });
-    }
+    for (const a of g.v) if (a.fin > limite && a.cuentas instanceof Map) this.leidos.set(a.clave, a);
   }
 
   private guardarLeidos(): Promise<void> {
-    return guardar(CLAVE_LEIDOS, [...this.leidos.values()].map(({ eventos, ...a }): Copia => ({ ...a, pos: Float32Array.from(eventos.flatMap((e) => [e.lat, e.lon])) })));
+    return guardar(CLAVE_LEIDOS, [...this.leidos.values()]);
   }
 
   private async listar(desde: number): Promise<ArchivoGLM[]> {
-    const ahora = Date.now();
-    const horas = new Set([Math.floor(desde / HORA), Math.floor(ahora / HORA)]);
-    const partes = await Promise.all([...horas].map(async (h) => {
-      const s = aSello(h * HORA);
-      const pre = `GLM-L2-LCFA/${s.slice(0, 4)}/${s.slice(4, 7)}/${s.slice(7, 9)}/`;
-      const despues = h === Math.floor(desde / HORA) ? `&start-after=${pre}OR_GLM-L2-LCFA_G19_s${aSello(desde)}` : '';
-      const r = await pedir(`${BUCKET}?list-type=2&prefix=${pre}${despues}`, { cache: 'no-store', limiteMs: 12_000 });
-      return interpretarListado(await r.text());
-    }));
-    return partes.flat().sort((a, b) => b.inicio - a.inicio);
+    const s = aSello(desde);
+    // Las claves van en orden de tiempo, también de un día o de un año al otro: con un pedido llega todo lo publicado
+    // desde esa hora, aunque el reloj del teléfono esté atrasado
+    const despues = `GLM-L2-LCFA/${s.slice(0, 4)}/${s.slice(4, 7)}/${s.slice(7, 9)}/OR_GLM-L2-LCFA_G19_s${s}`;
+    const r = await pedir(`${BUCKET}?list-type=2&prefix=GLM-L2-LCFA/&start-after=${despues}`, { cache: 'no-store', limiteMs: 12_000 });
+    const xml = await r.text();
+    if (/<IsTruncated>true/.test(xml)) throw new ErrorFuente('La hora del teléfono está muy atrasada. Corregila para ver los rayos de ahora.');
+    return interpretarListado(xml).sort((a, b) => b.inicio - a.inicio);
   }
 
-  private async leer(a: ArchivoGLM): Promise<void> {
-    if (this.leidos.has(a.clave) || (this.fallas.get(a.clave) ?? 0) >= 3) return;
+  private async leer(a: ArchivoGLM, tope: number): Promise<void> {
+    if (this.leidos.has(a.clave) || performance.now() > tope) return;
+    // Uno que ya falló tres veces se prueba más espaciado, pero no se abandona: quedaría un hueco de media hora
+    const f = this.fallas.get(a.clave);
+    if (f && f.n >= 3 && performance.now() - f.desde < 3 * MIN) return;
     try {
       const ev = await leerEventos(async (x, y) => {
         const r = await pedir(BUCKET + a.clave, { headers: { Range: `bytes=${x}-${y - 1}` }, limiteMs: 15_000 });
         if (r.status !== 206) throw new ErrorFuente('El servidor no aceptó la lectura parcial.');
         return new Uint8Array(await r.arrayBuffer());
       });
-      this.leidos.set(a.clave, { ...a, eventos: ev.filter((e) => Math.abs(e.lat - BELL_VILLE.lat) < 3 && distanciaKm(BELL_VILLE, e) <= RADIO_DETECCION_KM) });
+      const cerca = ev.filter((e) => Math.abs(e.lat - BELL_VILLE.lat) < 3 && distanciaKm(BELL_VILLE, e) <= RADIO_DETECCION_KM);
+      this.leidos.set(a.clave, { ...a, cuentas: contar(cerca), cercano: masCercano(cerca) });
     } catch (e) {
-      this.fallas.set(a.clave, (this.fallas.get(a.clave) ?? 0) + 1);
+      this.fallas.set(a.clave, { n: (f?.n ?? 0) + 1, desde: performance.now() });
       if (e instanceof FormatoInesperado) this.avisoFormato = e.message;
     }
   }
@@ -120,8 +138,8 @@ export class RayosCrudos {
       const b = fin - k * LARGO_VENTANA, a = b - LARGO_VENTANA;
       // El punto medio decide la ventana: así cada archivo cae en una sola
       const v = todos.filter((q) => (q.inicio + q.fin) / 2 > a && (q.inicio + q.fin) / 2 <= b);
-      const ev = v.flatMap((q) => q.eventos);
-      return { inicio: a, fin: b, celdas: aCeldas(ev), cercano: masCercano(ev), cobertura: Math.min(1, v.length / POR_VENTANA) };
+      const cercano = v.reduce<RayoCercano | null>((m, q) => (q.cercano && (!m || q.cercano.km < m.km) ? q.cercano : m), null);
+      return { inicio: a, fin: b, celdas: deCuentas(v.map((q) => q.cuentas)), cercano, cobertura: Math.min(1, v.length / POR_VENTANA) };
     });
   }
 
@@ -133,22 +151,22 @@ export class RayosCrudos {
     const [lista] = await Promise.all([this.listar(Date.now() - (minutos + 4) * MIN), (this.previos ??= this.recuperarLeidos())]);
     const ultimo = lista[0];
     if (!ultimo) throw new ErrorFuente('NOAA no publicó datos crudos de rayos en la última media hora.');
-    const fin = ultimo.fin;
+    const fin = ultimo.fin, tope = performance.now() + TOPE_PASADA;
+    reloj.ajustar(fin);
     const cuantas = Math.max(1, Math.round((minutos * MIN) / LARGO_VENTANA));
     const utiles = lista.filter((a) => (a.inicio + a.fin) / 2 > fin - cuantas * LARGO_VENTANA);
     const armar = (n: number): DatosRayos => ({ origen: 'crudo', fin, ventanas: this.armar(fin, n), radioKm: RADIO_DETECCION_KM });
 
-    await porTandas(utiles.filter((a) => (a.inicio + a.fin) / 2 > fin - LARGO_VENTANA), 6, (a) => this.leer(a));
-    const d = armar(1);
-    if (d.ventanas[0]!.cobertura === 0) throw new ErrorFuente(this.avisoFormato ? `NOAA cambió el formato del archivo de rayos (${this.avisoFormato})` : 'No se pudo bajar ningún archivo crudo de rayos.');
-    // Si ya había historia de una pasada anterior, se muestra de entrada
+    await porTandas(utiles.filter((a) => (a.inicio + a.fin) / 2 > fin - LARGO_VENTANA), 6, (a) => this.leer(a, tope));
     const TODAS = 6;
-    const conPrevio = armar(TODAS);
-    avance(conPrevio.ventanas.slice(1).some((v) => v.cobertura > 0) ? conPrevio : d);
-    await porTandas(utiles, 6, (a) => this.leer(a));
-    const listo = armar(TODAS);
-    while (listo.ventanas.length > 1 && listo.ventanas.at(-1)!.cobertura === 0) listo.ventanas.pop();
-    avance(listo);
+    const pronto = armar(TODAS);
+    if (pronto.ventanas[0]!.cobertura === 0) throw new ErrorFuente(this.avisoFormato ? `NOAA cambió el formato del archivo de rayos (${this.avisoFormato})` : 'No se pudo bajar ningún archivo crudo de rayos.');
+    // Si ya había historia de una pasada anterior, se muestra de entrada
+    const recortar = (q: DatosRayos) => { while (q.ventanas.length > 1 && q.ventanas.at(-1)!.cobertura === 0) q.ventanas.pop(); return q; };
+    avance(recortar(pronto));
+    const habia = this.leidos.size;
+    await porTandas(utiles, 6, (a) => this.leer(a, tope));
+    if (this.leidos.size !== habia) avance(recortar(armar(TODAS)));
     for (const [k, a] of this.leidos) if (a.fin < fin - 40 * MIN) this.leidos.delete(k);
     void this.guardarLeidos();
     for (const k of this.fallas.keys()) if (!lista.some((a) => a.clave === k)) this.fallas.delete(k);
@@ -219,6 +237,7 @@ async function imagen(sello: string, tam = GRANDE): Promise<Ventana> {
 
 export async function rayosPorImagen(minutos: number, respaldo: string, avance: (d: DatosRayos) => void): Promise<void> {
   const ultima = await bajarImagen(null, GRANDE);
+  reloj.ajustar(ultima.fin);
   const cuantas = Math.max(1, Math.round((minutos * MIN) / LARGO_VENTANA));
   const falta = (k: number): Ventana => ({ inicio: ultima.inicio - k * LARGO_VENTANA, fin: ultima.fin - k * LARGO_VENTANA, celdas: [], cercano: null, cobertura: 0 });
   const ventanas = [ultima, ...Array.from({ length: cuantas - 1 }, (_, i) => falta(i + 1))];

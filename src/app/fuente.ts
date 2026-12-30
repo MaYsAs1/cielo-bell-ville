@@ -3,6 +3,22 @@ import { guardar, recuperar } from '../fuentes/guardado';
 import { ErrorFuente, mensajeDe } from '../fuentes/red';
 import { MIN } from '../nucleo/tiempo';
 
+/**
+ * Cuándo toca volver a pedir. Mira dos relojes: el que no salta se frena con el teléfono dormido,
+ * y el de la hora puede corregirse para atrás y dejar la espera en el futuro.
+ */
+export class Espera {
+  private fijo = 0;
+  private hora = 0;
+  poner(ms: number): void {
+    this.fijo = performance.now() + ms;
+    this.hora = Date.now() + ms;
+  }
+  get cumplida(): boolean {
+    return performance.now() >= this.fijo || Date.now() >= this.hora;
+  }
+}
+
 export interface Lectura<T> {
   v: T | null;
   /** Hora del dato (no del pedido), ms UTC */
@@ -22,6 +38,8 @@ export interface Opciones<T> {
   pedir: (avance: (v: T) => void) => Promise<void>;
   /** Si es true no se pide sola: hay que llamar a `pedir()`. */
   aMano?: boolean;
+  /** Si es true, un dato más viejo que el que ya hay no lo reemplaza: se informa como falla */
+  avanza?: boolean;
   /** Se pide aunque la página esté en segundo plano */
   siempre?: () => boolean;
 }
@@ -33,7 +51,7 @@ export class Fuente<T> implements Lectura<T> {
   pidiendo = false;
   copia = false;
   private fallas = 0;
-  private proximo = 0;
+  private readonly espera = new Espera();
   private activa = false;
 
   constructor(private readonly o: Opciones<T>, private readonly cambio: () => void) {}
@@ -56,7 +74,7 @@ export class Fuente<T> implements Lectura<T> {
 
   /** Se llama seguido; pide solo cuando toca. */
   latido(): void {
-    if (!this.activa || this.pidiendo || Date.now() < this.proximo) return;
+    if (!this.activa || this.pidiendo || !this.espera.cumplida) return;
     if (document.hidden && !this.o.siempre?.()) return;
     void this.pedir();
   }
@@ -67,20 +85,22 @@ export class Fuente<T> implements Lectura<T> {
     this.cambio();
     try {
       await this.o.pedir((v) => {
+        const hora = this.o.hora(v);
+        if (this.o.avanza && this.hora !== null && hora < this.hora) throw new ErrorFuente('Lo que llegó es más viejo que lo que ya había.');
         this.v = v;
-        this.hora = this.o.hora(v);
+        this.hora = hora;
         this.copia = false;
         this.error = null;
         this.cambio();
       });
       this.fallas = 0;
-      this.proximo = Date.now() + this.o.cada;
+      this.espera.poner(this.o.cada);
       if (this.v !== null) void guardar(this.o.clave, this.v);
     } catch (e) {
       this.error = mensajeDe(e);
       this.fallas++;
       const espera = Math.min(this.o.cada * 2, MIN * 2 ** (this.fallas - 1));
-      this.proximo = Date.now() + Math.max(espera, (e instanceof ErrorFuente && e.reintentarEn) || 0);
+      this.espera.poner(Math.max(espera, (e instanceof ErrorFuente && e.reintentarEn) || 0));
       if (!(e instanceof ErrorFuente)) console.error(this.o.clave, e);
     } finally {
       this.pidiendo = false;

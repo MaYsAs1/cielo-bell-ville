@@ -52,7 +52,7 @@ function grafico(ex: Extras, d: Modelos, ix: number[], W: number): TemplateResul
   return html`<svg class="horas ${angosto ? 'angosto' : ''}" viewBox=${`0 0 ${W} ${H}`} width=${W} height=${H} tabindex="0" role="slider" aria-label="Hora para comparar los modelos"
       aria-valuemin="0" aria-valuemax=${n - 1} aria-valuenow=${sel}
       aria-valuetext=${`${diaSemana(t(sel))} ${horaLocal(t(sel))}. ${ps.map((p) => `${p.titulo}: ${MODELOS.map((m) => `${nom(m)} ${texto(p, m, sel)}`).join(', ')}`).join('. ')}`}
-      @pointerdown=${punta} @pointermove=${punta} @keydown=${tecla}>
+      @pointerdown=${punta} @pointermove=${punta} @pointerup=${punta} @keydown=${tecla}>
     ${ps.map((p, q) => {
       const cab = q * (CABEZA + ALTO + SEP), y1 = cab + CABEZA, y0 = y1 + ALTO;
       const todos = MODELOS.flatMap((m) => p.v[m].filter((v): v is number => v !== null));

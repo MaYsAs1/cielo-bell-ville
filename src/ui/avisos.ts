@@ -28,7 +28,7 @@ export function seccionAvisos(a: Avisos): TemplateResult {
   return html`<h2>Avisos</h2>
     <label class="av-op av-prin"><input type="checkbox" role="switch" .checked=${live(a.prendido)} @change=${(e: Event) => void a.prender((e.target as HTMLInputElement).checked)} />
       <span>Avisarme si hay rayos a menos de 30\u00a0km <small>Con la página abierta</small></span></label>
-    <p class="nota"><b>No es una alerta oficial y puede no llegar.</b> Funciona solo mientras la página está abierta. Si el teléfono la suspende, con la pantalla apagada o al usar otra aplicación, no avisa. El dato del satélite además llega con unos minutos de atraso.</p>
+    <p class="nota"><b>No es una alerta oficial y puede no llegar.</b> Funciona solo mientras la página está abierta. Si el teléfono la suspende, con la pantalla apagada o al usar otra aplicación, no avisa. Además el dato del satélite llega con uno o dos minutos de atraso, y hasta 30 si está usando la imagen de respaldo.</p>
     ${a.prendido ? html`
       ${p ? html`<p class="falta">${p}</p>` : nothing}
       <div class="av-ops">
@@ -38,5 +38,5 @@ export function seccionAvisos(a: Avisos): TemplateResult {
       </div>
       ${a.sonido && !a.sonidoListo ? html`<p class="nota">Para que pueda sonar, tocá la página una vez después de abrirla.</p>` : nothing}
       <button type="button" class="chico" @click=${() => a.probar()}>Probar el aviso</button>
-      <p class="nota">Avisa cuando aparecen rayos a menos de 30\u00a0km, de nuevo si caen a menos de 10\u00a0km, y si se queda sin datos por más de 10\u00a0minutos. No avisa cuando se van.</p>` : nothing}`;
+      <p class="nota">Avisa cuando aparecen rayos a menos de 30\u00a0km, de nuevo si caen a menos de 10\u00a0km, y si pasan más de 10\u00a0minutos sin datos nuevos (30 si está usando la imagen de respaldo). No avisa cuando se van.</p>` : nothing}`;
 }

@@ -4,15 +4,18 @@
  */
 import { pedirAire, pedirClima, pedirEnsamble, pedirModelos, type Aire, type Clima, type Ensamble, type Modelos } from '../fuentes/extras';
 import { ErrorFuente } from '../fuentes/red';
-import { HORA, MIN } from '../nucleo/tiempo';
-import { Fuente } from './fuente';
+import { HORA, MIN, reloj } from '../nucleo/tiempo';
+import { Espera, Fuente } from './fuente';
 
 export type SeccionExtra = 'modelos' | 'ensamble' | 'normal' | 'aire' | 'sol';
 
 /** A qué distancia de la pantalla empieza a pedir */
 const ANTICIPO = '500px 0px';
 
-interface Turno { f: Fuente<unknown>; cada: number; fallas: number; proximo: number }
+/** Todo dato de más de 30 min se marca como viejo: se renueva un poco antes, y solo si está cerca de la pantalla */
+const RENUEVA = 28 * MIN;
+
+interface Turno { f: Fuente<unknown>; cada: number; fallas: number; espera: Espera }
 
 export class Extras {
   readonly modelos: Fuente<Modelos>;
@@ -36,9 +39,9 @@ export class Extras {
   private mide: ResizeObserver | null = null;
 
   constructor(readonly cambio: () => void) {
-    this.modelos = this.crear('extras-modelos-1', HORA, (d) => d.pedido, pedirModelos);
-    this.ensamble = this.crear('extras-ensamble-1', HORA, (d) => d.pedido, pedirEnsamble);
-    this.aire = this.crear('extras-aire-1', HORA, (d) => d.pedido, pedirAire);
+    this.modelos = this.crear('extras-modelos-1', RENUEVA, (d) => d.pedido, pedirModelos);
+    this.ensamble = this.crear('extras-ensamble-1', RENUEVA, (d) => d.pedido, pedirEnsamble);
+    this.aire = this.crear('extras-aire-1', RENUEVA, (d) => d.pedido, pedirAire);
     // No cambia: alcanza con leerlo una vez por visita
     this.clima = this.crear('extras-clima-1', Infinity, () => 0, pedirClima);
     this.usa = {
@@ -47,18 +50,18 @@ export class Extras {
   }
 
   private crear<T>(clave: string, cada: number, hora: (v: T) => number, traer: () => Promise<T>): Fuente<T> {
-    const turno = { cada, fallas: 0, proximo: 0 } as Turno;
+    const turno = { cada, fallas: 0, espera: new Espera() } as Turno;
     const f = new Fuente<T>({
       clave, cada, hora, aMano: true,
       pedir: async (listo) => {
         try {
           listo(await traer());
           turno.fallas = 0;
-          turno.proximo = Date.now() + cada;
+          turno.espera.poner(cada);
         } catch (e) {
           // Espera creciente: 1, 2, 4… minutos, o lo que pida la fuente si avisa
           const espera = Math.min(cada, MIN * 2 ** turno.fallas++, HORA);
-          turno.proximo = Date.now() + Math.max(espera, (e instanceof ErrorFuente && e.reintentarEn) || 0);
+          turno.espera.poner(Math.max(espera, (e instanceof ErrorFuente && e.reintentarEn) || 0));
           throw e;
         }
       },
@@ -77,10 +80,10 @@ export class Extras {
     await Promise.all(this.fuentes.map((f) => f.empezar()));
     for (const t of this.turnos.values()) {
       // Una copia reciente vale: no se vuelve a pedir hasta que venza
-      if (t.f.copia && t.f.hora !== null && t.cada !== Infinity) t.proximo = t.f.hora + t.cada;
+      if (t.f.copia && t.f.hora !== null && t.cada !== Infinity) t.espera.poner(Math.min(t.cada, t.f.hora + t.cada - reloj.ahora()));
     }
     window.addEventListener('online', () => {
-      for (const t of this.turnos.values()) if (t.f.error) t.proximo = 0;
+      for (const t of this.turnos.values()) if (t.f.error) t.espera.poner(0);
       this.latido();
     });
     this.lista = true;
@@ -92,7 +95,7 @@ export class Extras {
     if (!this.lista || document.hidden) return;
     for (const s of this.cerca) for (const f of this.usa[s]) {
       const t = this.turnos.get(f)!;
-      if (!f.pidiendo && Date.now() >= t.proximo) void f.pedir();
+      if (!f.pidiendo && t.espera.cumplida) void f.pedir();
     }
   }
 

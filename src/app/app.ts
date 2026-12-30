@@ -5,7 +5,7 @@ import { pedirMetar, type InformeMetar } from '../fuentes/metar';
 import { mensajeDe } from '../fuentes/red';
 import { armarCorte, type Corte } from '../nucleo/corte';
 import { COBERTURA_MINIMA, evaluar, type EstadoAhora } from '../nucleo/estado';
-import { LIMITE_VIEJO, MIN } from '../nucleo/tiempo';
+import { LIMITE_VIEJO, MIN, reloj } from '../nucleo/tiempo';
 import { seguir, type NucleoSeguido } from '../nucleo/nucleos';
 import { Extras } from './extras';
 import { Fuente } from './fuente';
@@ -51,22 +51,29 @@ export class App {
     this.rayos = new Fuente<DatosRayos>({
       clave: 'rayos', hora: (d) => d.fin,
       get cada() { return app.ahorro && !app.vigilando() ? 10 * MIN : MIN; },
-      siempre: () => app.vigilando(),
+      siempre: () => app.vigilando(), avanza: true,
       pedir: async (avance) => {
         const minutos = this.ahorro ? 5 : 30;
         try {
           await this.crudos.actualizar(minutos, avance);
         } catch (e) {
-          await rayosPorImagen(minutos, mensajeDe(e), avance);
+          // La imagen llega 10 a 30 min tarde: con un dato directo reciente solo podría empeorar lo que se sabe
+          const hay = this.rayos.v;
+          if (hay?.origen === 'crudo' && reloj.ahora() - hay.fin < 10 * MIN) throw e;
+          try {
+            await rayosPorImagen(minutos, mensajeDe(e), avance);
+          } catch (e2) {
+            throw hay ? e : e2;
+          }
         }
       },
     }, cambio);
     this.perfil = new Fuente<PerfilGFS>({
-      clave: 'perfil', cada: 60 * MIN, hora: (p) => p.pedido,
+      clave: 'perfil', cada: 28 * MIN, hora: (p) => p.pedido,
       pedir: async (listo) => listo(await pedirPerfil()),
     }, cambio);
     this.ir = new Fuente<CampoIR>({
-      clave: 'ir', cada: 5 * MIN, hora: (c) => c.t,
+      clave: 'ir', cada: 5 * MIN, hora: (c) => c.t, avanza: true,
       pedir: async (listo) => listo(await pedirIR(null, RADIO_IR, this.ir.v)),
     }, cambio);
     this.metar = new Fuente<InformeMetar>({

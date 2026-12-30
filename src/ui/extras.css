@@ -1,13 +1,13 @@
 /* Secciones complementarias. Usa los colores y las clases de estilos.css. */
 .ex.espera { min-height: 460px }
 .ex .acuerdos, .ex .reglas { display: grid; gap: 12px; margin-top: 16px }
-.ex .acuerdos p { font-size: 15px; line-height: 1.35 }
-.ex .acuerdos p:first-child { display: flex; justify-content: space-between; gap: 12px; font-size: 16px }
+.ex .acuerdos p { font-size: 0.9375rem; line-height: 1.35 }
+.ex .acuerdos p:first-child { display: flex; justify-content: space-between; gap: 12px; font-size: 1rem }
 .ex .acuerdos b { font-weight: 620 }
 .ex .acuerdos p + p { color: var(--tinta2) }
 .ex .reglas { margin: 0 0 12px; gap: 8px; color: var(--tinta2); max-width: 66ch }
 .ex .reglas b { font-weight: 600; color: var(--tinta) }
-.ex .peor { margin-top: 14px; font-size: 15.5px; line-height: 1.38; max-width: 66ch }
+.ex .peor { margin-top: 14px; font-size: 0.9688rem; line-height: 1.38; max-width: 66ch }
 .ex .peor b { font-weight: 620 }
 .ex .elegida { margin-top: 18px }
 .ex .horas { margin-top: 10px }
@@ -17,36 +17,36 @@
 .ex td { white-space: nowrap }
 .ex th.gr { text-align: center; border-left: 1px solid var(--linea) }
 
-.ex .lect { display: grid; gap: 3px 28px; margin-top: 8px; font-size: 15px; line-height: 1.35; font-variant-numeric: tabular-nums }
+.ex .lect { display: grid; gap: 3px 28px; margin-top: 8px; font-size: 0.9375rem; line-height: 1.35; font-variant-numeric: tabular-nums }
 .ex .lect div { display: flex; justify-content: space-between; gap: 12px }
 .ex .lect dt { color: var(--tinta2) }
 .ex .lect dd { font-weight: 600; text-align: right }
 
 .ex .norma { margin-top: 22px }
-.ex .norma p { margin-top: 4px; font-size: 15px; line-height: 1.38; color: var(--tinta2); max-width: 66ch }
+.ex .norma p { margin-top: 4px; font-size: 0.9375rem; line-height: 1.38; color: var(--tinta2); max-width: 66ch }
 .ex .banda { cursor: default; touch-action: auto; margin-top: 10px }
 
 .ex .aqi { position: relative; height: 16px; margin: 20px 0 36px; box-shadow: inset 0 0 0 1px var(--tinta2) }
 .ex .aqi i { position: absolute; left: 0; top: 0; bottom: 0; background-image: repeating-linear-gradient(90deg, var(--tinta) 0 7px, transparent 7px 9px); border-right: 3px solid var(--tinta) }
-.ex .aqi span { position: absolute; top: 21px; font-size: 13px; line-height: 1; transform: translateX(-50%); font-variant-numeric: tabular-nums; color: var(--tinta2) }
+.ex .aqi span { position: absolute; top: 21px; font-size: 0.8125rem; line-height: 1; transform: translateX(-50%); font-variant-numeric: tabular-nums; color: var(--tinta2) }
 .ex .aqi span::before { content: ""; position: absolute; left: 50%; top: -21px; height: 16px; width: 1px; background: var(--tinta2) }
 .ex .aqi span:nth-of-type(1) { transform: none } .ex .aqi span:nth-of-type(1)::before { left: 0 }
 .ex .aqi span.fin { transform: translateX(-100%) } .ex .aqi span.fin::before { left: 100% }
-.ex .gases div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid var(--linea); font-size: 15.5px }
+.ex .gases div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid var(--linea); font-size: 0.9688rem }
 .ex .gases dt { font-weight: 600 }
-.ex .gases small { display: block; font-weight: 400; font-size: 13.5px; color: var(--tinta2) }
+.ex .gases small { display: block; font-weight: 400; font-size: 0.8438rem; color: var(--tinta2) }
 .ex .gases dd { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600 }
 
-.ex .cuidado { margin-top: 14px; padding-left: 12px; border-left: 4px solid var(--tinta2); font-size: 16px; line-height: 1.38; max-width: 60ch }
+.ex .cuidado { margin-top: 14px; padding-left: 12px; border-left: 4px solid var(--tinta2); font-size: 1rem; line-height: 1.38; max-width: 60ch }
 .ex .cuidado.on { border-color: var(--riesgo) }
 .ex .recorrido { position: relative }
-.ex .recorrido button { position: absolute; right: 0; top: -14px; min-height: 44px; padding: 0 0 0 16px; border: 0; background: none; font-size: 14.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer }
+.ex .recorrido button { position: absolute; right: 0; top: -14px; min-height: 44px; padding: 0 0 0 16px; border: 0; background: none; font-size: 0.9062rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer }
 .ex .luna { display: flex; align-items: center; gap: 18px; margin-top: 28px }
 .ex .luna svg { flex: none }
-.ex .luna p { margin-top: 4px; font-size: 15px; color: var(--tinta2) }
+.ex .luna p { margin-top: 4px; font-size: 0.9375rem; color: var(--tinta2) }
 
 @media (min-width: 900px) {
   .ex .lect { grid-template-columns: 1fr 1fr }
-  .ex .acuerdos p { font-size: 16px } .ex .acuerdos p:first-child { font-size: 17px }
+  .ex .acuerdos p { font-size: 1rem } .ex .acuerdos p:first-child { font-size: 1.0625rem }
 }
 @media (forced-colors: active) { .ex .aqi { border: 1px solid } .ex .aqi i { forced-color-adjust: none } }

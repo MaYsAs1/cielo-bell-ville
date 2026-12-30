@@ -72,12 +72,17 @@ describe('sin datos', () => {
     expect(a[0]!.titulo).toBe('Me quedé sin datos de rayos');
     expect(a[0]!.texto).toMatch(/^Desde las 02:00 no se sabe/);
   });
-  it('un corte corto no molesta y no hace olvidar lo que ya avisó', () => {
-    expect(resumen(correr(60, (m) => (m > 10 && m < 35 ? undefined : 20), 0))).toEqual([[0, 'cerca']]);
+  it('un corte corto no molesta; uno largo se avisa y no hace olvidar lo que ya avisó', () => {
+    expect(resumen(correr(60, (m) => (m > 10 && m < 20 ? undefined : 20), 0))).toEqual([[0, 'cerca']]);
+    expect(resumen(correr(60, (m) => (m > 10 && m < 35 ? undefined : 20), 0))).toEqual([[0, 'cerca'], [21, 'sin-dato']]);
+  });
+  it('cuenta desde el último dato, no desde que la página lo da por viejo', () => {
+    const a = correr(60, (m) => (m === 0 ? null : undefined));
+    expect(resumen(a)).toEqual([[11, 'sin-dato']]);
+    expect(a[0]!.texto).toMatch(/^Desde las 02:00 no se sabe/);
   });
   it('si se corta de nuevo, avisa de nuevo', () => {
-    // El dato se da por perdido recién a los 30 min de atraso: 30 + 10
-    expect(resumen(correr(200, (m) => (m === 0 || m === 90 ? null : undefined))).map(([, t]) => t)).toEqual(['sin-dato', 'sin-dato']);
+    expect(resumen(correr(200, (m) => (m === 0 || m === 90 ? null : undefined)))).toEqual([[11, 'sin-dato'], [101, 'sin-dato']]);
   });
 });
 

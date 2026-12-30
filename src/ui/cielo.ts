@@ -2,7 +2,7 @@ import { html, nothing, type TemplateResult } from 'lit-html';
 import type { App } from '../app/app';
 import type { EstadoAhora } from '../nucleo/estado';
 import { siglaRumbo, nombreRumbo } from '../nucleo/geo';
-import { diaSemana, fechaCorta, horaLocal } from '../nucleo/tiempo';
+import { MIN, diaSemana, fechaCorta, horaLocal, reloj } from '../nucleo/tiempo';
 import { nombreTiempo } from '../fuentes/openmeteo';
 import { con, falta, juntar, num, procedencia, valor } from './piezas';
 
@@ -13,21 +13,32 @@ const rosa = (grados: number) => html`<svg class="rosa" viewBox="-30 -30 60 60" 
   <text y="-23.5" text-anchor="middle">N</text>
   <path transform=${`rotate(${Math.round(grados)})`} d="M0 -19L6 7L0 3L-6 7Z" fill="var(--rayo)" /></svg>`;
 
+let ultimo: { nivel: string; texto: string } | null = null;
+/** Para el lector de pantalla: habla cuando cambia el nivel de riesgo, no cada vez que la distancia se mueve un poco. */
+function anuncio(e: EstadoAhora): string {
+  if (ultimo?.nivel !== e.nivel) ultimo = { nivel: e.nivel, texto: `${e.nombreNivel}. ${e.titulo}. ${e.consejo}` };
+  return ultimo.texto;
+}
+
 export function encabezado(app: App, e: EstadoAhora, ahora: number): TemplateResult {
   const d = app.rayos.v;
-  const c = d?.ventanas[0]?.cercano ?? null;
-  const conRosa = c && e.nivel !== 'sin-dato' && c.km >= 5;
+  const c = e.cercano;
+  const conRosa = c && c.km >= 5;
   const buscando = !d && !app.rayos.error;
   return html`<header class="estado" id="estado">
     <p class="tope"><strong>Cielo Bell Ville</strong><span>${diaSemana(ahora)} ${fechaCorta(ahora)}, ${horaLocal(ahora)}</span></p>
-    <div class="frase" aria-live="polite">
+    <p class="oculto" role="status">${buscando ? '' : anuncio(e)}</p>
+    <div class="frase">
       <h1>${buscando ? 'Buscando rayos cerca…' : juntar(e.titulo)}</h1>${conRosa ? rosa(c.rumbo) : nothing}
     </div>
     ${buscando ? html`<p class="riesgo">Todavía no hay dato. Si oís truenos, quedate adentro.</p>` : html`
     <div class="fila"><p class="riesgo"><span class="sello ${e.nivel}">${e.nombreNivel}</span>${juntar(e.consejo)}</p></div>
-    ${e.detalle.map((t) => html`<p class="det">${juntar(t)}</p>`)}`}
+    ${e.detalle.map((t) => html`<p class="det">${juntar(t)}</p>`)}
+    ${!d ? html`<button type="button" class="chico" ?disabled=${app.rayos.pidiendo} @click=${() => void app.rayos.pedir()}>${app.rayos.pidiendo ? 'Probando…' : 'Probar de nuevo'}</button>` : nothing}`}
+    ${reloj.desfase > 0 ? html`<p class="det">El reloj del teléfono atrasa unos ${Math.round(reloj.desfase / MIN)} minutos. Acá se usa la hora del satélite.</p>` : nothing}
     ${d ? procedencia({
       tipo: 'med', hora: d.fin, ahora, lectura: app.rayos,
+      ...(e.desde !== null ? { horaTexto: `de ${horaLocal(e.desde)} a ${horaLocal(d.fin)}` } : {}),
       por: d.origen === 'crudo' ? 'por el satélite GOES-19' : 'por el satélite GOES-19, en imagen',
     }) : nothing}
     ${d?.respaldo ? html`<p class="pro falla">El dato directo falló, así que esto sale de la imagen de NOAA, que llega con más atraso.</p>` : nothing}

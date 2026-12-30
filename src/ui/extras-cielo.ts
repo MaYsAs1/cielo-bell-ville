@@ -7,7 +7,7 @@ import { alturaSol, luna } from '../nucleo/astro';
 import { AQI, UV_CUIDADO, contornoLuna, franjaUV, nombreAQI, nombreUV, type FranjaUV } from '../nucleo/escalas';
 import { BELL_VILLE } from '../nucleo/geo';
 import { DIA, HORA, MIN, claveDia, diaSemana, fechaCorta, horaLocal } from '../nucleo/tiempo';
-import { LIMITE_EXTRA, inicioDia, marco, momento, pedidoA, recorrer } from './extras';
+import { inicioDia, marco, momento, pedidoA, recorrer } from './extras';
 import { con, falta, mayuscula, minuscula, num, procedencia } from './piezas';
 
 const CAMS = 'por CAMS (Copernicus), modelo mundial con celdas de unos 45\u00a0km, vía Open-Meteo';
@@ -72,7 +72,7 @@ function graficoSol(ex: Extras, ini: number, sale: number | null, pone: number |
   const noche = (a: number, b: number, y: number, h: number) => (b > a ? svg`<rect x=${a} width=${b - a} y=${y} height=${h} fill="var(--noche)" />` : nothing);
   return html`<svg class="horas" viewBox=${`0 0 ${W} ${H}`} width=${W} height=${H} tabindex="0" role="slider" aria-label="Hora del día para el sol y el índice UV"
       aria-valuemin="0" aria-valuemax=${PASOS - 1} aria-valuenow=${sel()} aria-valuetext=${`${horaLocal(t)}: ${leerSol(alt, u)}`}
-      @pointerdown=${punta} @pointermove=${punta} @keydown=${tecla}>
+      @pointerdown=${punta} @pointermove=${punta} @pointerup=${punta} @keydown=${tecla}>
     ${[[A1, ALTO_S], [U1, ALTO_U]].map(([y, h]) => svg`${sale !== null ? noche(x0, x(sale), y!, h!) : nothing}${pone !== null ? noche(x(pone), x1, y!, h!) : nothing}`)}
     <text class="nom" x="0" y="15">Altura del sol, grados</text>
     <text class="nom" x="0" y=${U1 - 13}>Índice UV</text>
@@ -132,7 +132,7 @@ export function sol(ex: Extras, pronostico: Lectura<Pronostico>, ahora: number, 
       ${ex.momentoSol === null ? nothing : html`<button type="button" @click=${alAhora}>Volver a ahora</button>`}</div>
     <p class="nota">La línea de puntos marca el 3: desde ahí la OMS recomienda protegerse. Sirve la sombra, la ropa y el sombrero, y el protector en lo que quede al sol.</p>
     ${d ? pedidoA('mod', `${CAMS}: índice UV`, f, ahora) : nothing}
-    ${p ? procedencia({ tipo: 'mod', por: 'por Open-Meteo: salida y puesta', hora: p.pedido, ahora, lectura: pronostico, horaTexto: `pedido ${momento(p.pedido, ahora)}`, limite: LIMITE_EXTRA }) : nothing}
+    ${p ? procedencia({ tipo: 'mod', por: 'por Open-Meteo: salida y puesta', hora: p.pedido, ahora, lectura: pronostico, horaTexto: `pedido ${momento(p.pedido, ahora)}` }) : nothing}
     <div class="luna"><svg viewBox="-34 -34 68 68" width="76" height="76" role="img" aria-label=${`${l.nombre}, ${num(l.iluminada * 100)} % iluminada, vista desde el hemisferio sur`}>
         <circle r="32" fill="var(--luna-sombra)" /><path d=${contornoLuna(l.iluminada, l.creciente, 32)} fill="var(--luna-luz)" /><circle r="32" fill="none" stroke="var(--tinta2)" stroke-width="1" /></svg>
       <div><h3>${l.nombre}, ${num(l.iluminada * 100)} % iluminada</h3>

@@ -42,7 +42,10 @@ export interface Movimiento {
 export type Llegada =
   | { tipo: 'encima' }
   | { tipo: 'llega'; desde: number; hasta: number; central: number }
-  | { tipo: 'pasa-lejos'; minimaKm: number }
+  /** Va derecho hacia acá, pero más allá del horizonte: sin hora */
+  | { tipo: 'viene' }
+  /** No pasaría cerca. No se da la distancia: en la prueba no sirvió para anticipar nada */
+  | { tipo: 'pasa-lejos' }
   | { tipo: 'se-aleja' }
   | { tipo: 'sin-estimar'; motivo: string };
 
@@ -231,42 +234,42 @@ function porCentroides(actual: Nucleo, historia: { t: number; nucleos: Nucleo[] 
 
 /* ---- Llegada ---- */
 
-function minutosHasta(nuc: Nucleo, ve: number, vn: number): { min: number | null; minimaKm: number } {
-  let primero: number | null = null, minima = Infinity;
+/** Minutos hasta que el borde llegue, sin tope. null = con ese movimiento no llega. */
+function minutosHasta(nuc: Nucleo, ve: number, vn: number): number | null {
+  let primero: number | null = null;
   const v2 = ve * ve + vn * vn;
   for (const c of nuc.celdas) {
     const b = c.e * ve + c.n * vn;
     const c0 = c.e * c.e + c.n * c.n;
-    const tCerca = v2 > 0 ? Math.min(HORIZONTE_MIN / 60, Math.max(0, -b / v2)) : 0;
-    minima = Math.min(minima, Math.hypot(c.e + ve * tCerca, c.n + vn * tCerca));
     const disc = b * b - v2 * (c0 - RADIO_LLEGADA_KM ** 2);
     if (disc < 0 || v2 === 0) continue;
     const t = (-b - Math.sqrt(disc)) / v2;
     if (t >= 0 && (primero === null || t * 60 < primero)) primero = t * 60;
   }
-  return { min: primero !== null && primero <= HORIZONTE_MIN ? primero : null, minimaKm: minima };
+  return primero;
 }
 
 export function estimarLlegada(nuc: Nucleo, m: Movimiento | null, confiable: boolean, t: number): Llegada {
   if (nuc.cercaKm <= RADIO_LLEGADA_KM) return { tipo: 'encima' };
   if (!m || !confiable) return { tipo: 'sin-estimar', motivo: 'El seguimiento de este núcleo es dudoso.' };
   // Se prueba la velocidad central y ocho variantes dentro del margen de error
-  const pruebas = [{ min: minutosHasta(nuc, m.ve, m.vn), centro: true }];
+  const pruebas = [minutosHasta(nuc, m.ve, m.vn)];
   for (let a = 0; a < 8; a++) {
     const r = (a * Math.PI) / 4;
-    pruebas.push({ min: minutosHasta(nuc, m.ve + m.sigma * Math.cos(r), m.vn + m.sigma * Math.sin(r)), centro: false });
+    pruebas.push(minutosHasta(nuc, m.ve + m.sigma * Math.cos(r), m.vn + m.sigma * Math.sin(r)));
   }
-  const llegan = pruebas.filter((p) => p.min.min !== null).map((p) => p.min.min!);
-  const central = pruebas[0]!.min.min;
-  if (central !== null && llegan.length >= 7) {
+  const algunaVez = pruebas.filter((p) => p !== null), llegan = algunaVez.filter((p) => p <= HORIZONTE_MIN);
+  const central = pruebas[0]!;
+  if (central !== null && central <= HORIZONTE_MIN && llegan.length >= 7) {
     const desde = Math.max(0, Math.min(...llegan) - MARGEN_ANTES);
     const hasta = Math.max(...llegan) + MARGEN_DESPUES;
     if (hasta - desde > ANCHO_MAX_MIN) return { tipo: 'sin-estimar', motivo: 'Podría llegar, pero el margen de error es demasiado grande para dar una hora.' };
     return { tipo: 'llega', desde: t + desde * 60_000, hasta: t + hasta * 60_000, central: t + central * 60_000 };
   }
-  if (llegan.length) return { tipo: 'sin-estimar', motivo: 'Podría pasar cerca, pero no se puede asegurar que llegue.' };
+  if (central !== null && central > HORIZONTE_MIN && algunaVez.length >= 7) return { tipo: 'viene' };
+  if (algunaVez.length) return { tipo: 'sin-estimar', motivo: 'Podría pasar cerca, pero no se puede asegurar que llegue.' };
   const acerca = nuc.celdas.reduce((s, c) => s + (c.e * m.ve + c.n * m.vn) * c.peso, 0) < 0;
-  return acerca ? { tipo: 'pasa-lejos', minimaKm: pruebas[0]!.min.minimaKm } : { tipo: 'se-aleja' };
+  return { tipo: acerca ? 'pasa-lejos' : 'se-aleja' };
 }
 
 interface Correlacion { ve: number; vn: number; disp: number; r: number; k: number }
