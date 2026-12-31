@@ -75,7 +75,7 @@ export function tieneQueEstar(url: string): boolean {
   const n = 2 ** +m[1]!, lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (+m[2]! + 0.5)) / n))), lon = ((+m[3]! + 0.5) / n) * 360 - 180;
   return Math.cos(lat) * Math.cos(((lon + 75.2) * Math.PI) / 180) > 0.45;
 }
-const REINTENTOS = [500, 1100];
+const REINTENTOS = [300, 500, 700, 1000, 1300];
 
 export const protocolo: AddProtocolAction = async (p, control) => {
   const [, clave, url] = /^pieza:\/\/([^/]+)\/(.*)$/.exec(p.url)!;
@@ -85,7 +85,8 @@ export const protocolo: AddProtocolAction = async (p, control) => {
       const { datos, real } = await traer(url!, control.signal);
       if (!datos) {
         const falta = tieneQueEstar(url!);
-        if (falta && huecos < REINTENTOS.length) { await pausa(REINTENTOS[huecos++]!, control.signal); intento--; continue; }
+        // Si ya falta uno, esa hora no va: insistir con los demás solo demora la anterior
+        if (falta && !g.faltan && huecos < REINTENTOS.length) { await pausa(REINTENTOS[huecos++]!, control.signal); intento--; continue; }
         if (falta) g.faltan++; else g.vacias++;
         return { data: await vacio() };
       }

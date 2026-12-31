@@ -47,6 +47,11 @@ type Piso = (typeof PISOS)[number];
 
 export type Trazo = 'flechas' | 'curvas';
 
+/** Cada pueblo aparece desde cierto zoom */
+const POR_TAMANO: ml.ExpressionFilterSpecification = ['<=', ['get', 'r'], ['+', ['zoom'], 0.4]];
+/** El IGN nombra las capitales de provincia desde el zoom 6: con su fondo a la vista quedarían dos veces */
+const SIN_CAPITALES: ml.ExpressionFilterSpecification = ['all', POR_TAMANO, ['any', ['<', ['zoom'], 6], ['!', ['in', ['get', 'n'], ['literal', ['Buenos Aires', 'Catamarca', 'Córdoba', 'Corrientes', 'Formosa', 'Jujuy', 'La Plata', 'La Rioja', 'Mendoza', 'Neuquén', 'Paraná', 'Posadas', 'Resistencia', 'Salta', 'San Juan', 'San Luis', 'San Miguel de Tucumán', 'San Salvador de Jujuy', 'Santa Fe', 'Santa Rosa', 'Santiago del Estero', 'Viedma']]]]]];
+
 export class Lienzo {
   readonly mapa: ml.Map;
   private fondo: IdFondo;
@@ -132,9 +137,9 @@ export class Lienzo {
     this.poner('piso-datos', { id: 'c-linea', type: 'line', source: 'circulos', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': t.letra, 'line-width': 1.4 } });
     const texto = { 'text-color': t.letra, 'text-halo-color': t.halo, 'text-halo-width': 1.6 };
     this.poner('piso-letras', { id: 'c-texto', type: 'symbol', source: 'circulos', filter: ['==', ['geometry-type'], 'Point'], minzoom: 5, layout: { 'text-field': ['get', 'n'], 'text-font': LETRA, 'text-size': 13 }, paint: texto });
-    this.poner('piso-letras', { id: 'n-punto', type: 'circle', source: 'lugares', filter: ['<=', ['get', 'r'], ['+', ['zoom'], 0.4]], paint: { 'circle-radius': 2.2, 'circle-color': t.letra, 'circle-stroke-color': t.halo, 'circle-stroke-width': 1.2 } });
+    this.poner('piso-letras', { id: 'n-punto', type: 'circle', source: 'lugares', filter: POR_TAMANO, paint: { 'circle-radius': 2.2, 'circle-color': t.letra, 'circle-stroke-color': t.halo, 'circle-stroke-width': 1.2 } });
     this.poner('piso-letras', {
-      id: 'n-texto', type: 'symbol', source: 'lugares', filter: ['<=', ['get', 'r'], ['+', ['zoom'], 0.4]],
+      id: 'n-texto', type: 'symbol', source: 'lugares', filter: POR_TAMANO,
       layout: { 'text-field': ['get', 'n'], 'text-font': LETRA_FINA, 'text-size': ['interpolate', ['linear'], ['get', 'r'], 1, 15, 7, 13], 'text-anchor': 'left', 'text-offset': [0.5, 0], 'symbol-sort-key': ['get', 'r'], 'text-padding': 5 }, paint: texto,
     });
     this.poner('piso-letras', { id: 'casa-punto', type: 'circle', source: 'casa', paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': '#0b1016', 'circle-stroke-width': 2.5 } });
@@ -205,6 +210,7 @@ export class Lienzo {
     ver(['l-ruta', 'l-agua', 'l-provincia', 'l-pais', 'l-costa'], tapado);
     // El IGN nombra solo las capitales, así que los pueblos van siempre
     ver(['n-punto', 'n-texto'], this.sobre.has('ciudades'));
+    for (const id of ['n-punto', 'n-texto']) m.setFilter(id, tapado ? POR_TAMANO : SIN_CAPITALES);
     ver(['c-halo', 'c-linea', 'c-texto'], this.sobre.has('circulos'));
     ver(['r-alcance', 'r-alcance-texto', 'r-punto'], this.sobre.has('rayos'));
     for (const l of m.getStyle().layers) if (l.type === 'line' && l.id.startsWith(DE_PISTA)) m.setPaintProperty(l.id, 'line-color', l.id.endsWith('halo') ? t.halo : t.letra);

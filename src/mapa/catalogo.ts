@@ -102,7 +102,7 @@ export const GRUPOS: readonly { id: string; pestana: IdPestana; nombre: string; 
       {
         id: 'masas', clase: 'gibs', nombre: 'Masas de aire', capa: 'GOES-East_ABI_Air_Mass', nivel: 6, cada: 'minutos', atras: 180 * MIN, demora: 'entre 40 y 60 minutos',
         corto: 'Dónde hay aire tropical, polar o seco en altura',
-        que: 'Los colores cambian algo con la hora, la estación y cerca del borde del planeta. El rojizo también puede ser suelo muy caliente y seco. No distingue bien las nubes muy bajas.',
+        que: 'Los colores cambian algo con la hora, la estación y cerca del borde del planeta. El rojizo también puede ser suelo muy caliente y seco. No distingue bien las nubes muy bajas. La NASA no publica algunas zonas, como el norte de Córdoba: ahí queda un hueco fijo.',
         leyenda: { tipo: 'muestras', items: [['#5f8a3c', 'aire cálido y húmedo'], ['#4a4f9e', 'aire frío, polar'], ['#a8502b', 'aire seco que baja, cerca de la corriente en chorro'], ['#f2f4ea', 'nube alta y gruesa']] },
         credito: [NASA, NOAA],
       },

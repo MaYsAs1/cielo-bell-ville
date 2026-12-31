@@ -170,7 +170,7 @@ describe('cada imagen del mapa', () => {
     const f = vi.fn(r);
     vi.stubGlobal('fetch', f);
     const p = protocolo({ url: dir }, c).then((v) => ({ v }), (e: Error) => ({ e }));
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(5000);
     return { f, r: (await p) as { v?: { data: unknown }; e?: Error } };
   };
   it('anota la hora real que manda la fuente', async () => {
@@ -187,15 +187,17 @@ describe('cada imagen del mapa', () => {
   const goes = pieza('x', 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Air_Mass/default/2030-01-02T00:20:00Z/GoogleMapsCompatible_Level6/6/38/20.png');
   it('si el satélite tendría que tener ese pedazo, insiste: según el servidor está o no está', async () => {
     let n = 0;
-    const { f } = await pedirla(async () => (++n < 3 ? new Response('', { status: 404 }) : new Response(new Uint8Array(3), { headers: { 'content-type': 'image/png' } })), undefined, goes);
-    expect(f).toHaveBeenCalledTimes(3);
+    const { f } = await pedirla(async () => (++n < 5 ? new Response('', { status: 404 }) : new Response(new Uint8Array(3), { headers: { 'content-type': 'image/png' } })), undefined, goes);
+    expect(f).toHaveBeenCalledTimes(5);
     expect(registro('x')).toMatchObject({ bien: 1, faltan: 0, vacias: 0 });
   });
   it('si no aparece, queda anotado que falta: no es lo mismo que no haya nada', async () => {
     const { f, r } = await pedirla(async () => new Response('', { status: 404 }), undefined, goes);
-    expect(f).toHaveBeenCalledTimes(3);
+    expect(f).toHaveBeenCalledTimes(6);
     expect(r.v!.data).toBe('transparente');
     expect(registro('x')).toMatchObject({ bien: 0, faltan: 1, vacias: 0, mal: 0 });
+    // Con uno que falta, esa hora ya no va: por los demás no se insiste
+    expect((await pedirla(async () => new Response('', { status: 404 }), undefined, goes)).f).toHaveBeenCalledTimes(1);
   });
   it('sabe qué parte del planeta ve el GOES-19', () => {
     const u = (z: number, y: number, x: number, capa = 'GOES-East_ABI_Air_Mass') => `https://x/${capa}/default/default/G/${z}/${y}/${x}.png`;
