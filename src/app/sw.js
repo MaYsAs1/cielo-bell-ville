@@ -48,6 +48,14 @@ self.addEventListener('fetch', (e) => {
     if (u.pathname.startsWith(BASE) && !/\.(?!html$)[a-z0-9]+$/i.test(u.pathname)) e.respondWith(abrirPagina(e.request));
     return;
   }
+  // El mapa: se guarda la primera vez que se usa. El nombre cambia si cambia el contenido
+  if (u.pathname.startsWith(`${BASE}assets/aparte/`)) return e.respondWith((async () => {
+    const c = await caches.open(CACHE), hay = await c.match(u.pathname);
+    if (hay) return hay;
+    const r = await fetch(e.request);
+    if (r.ok) e.waitUntil(c.put(u.pathname, r.clone()).catch(() => {}));
+    return r;
+  })());
   if (!ARCHIVOS.includes(u.pathname)) return;
   e.respondWith(caches.open(CACHE).then((c) => c.match(u.pathname)).then((r) => r ?? fetch(e.request)));
 });

@@ -77,27 +77,7 @@ section h3 { font-size: 1.0625rem; line-height: 1.25; font-weight: 640 }
 .trazos li i.t-med, .trazos li i.t-mod { background-size: 100% 3px }
 .trazos li i.t-est { background-size: 100% 100% }
 
-/* Mapa */
-.escalas { display: flex; flex-wrap: wrap; margin-top: 12px; border-bottom: 1.5px solid var(--linea) }
-.escalas button { flex: 1; min-height: 48px; background: none; border: 0; font-size: 0.9375rem; font-weight: 560; color: var(--tinta2); cursor: pointer }
-.escalas button[aria-pressed=true] { color: var(--tinta); box-shadow: inset 0 -4px 0 var(--tinta) }
-.mapa { position: relative; margin: 0 calc(-1 * var(--der)) 0 -18px }
-.mapa canvas { display: block; width: 100%; aspect-ratio: 1/1; touch-action: pan-y pinch-zoom; cursor: crosshair }
-.cuando { position: absolute; left: 0; top: 0; padding: 5px 12px 6px; font-size: 0.875rem; background: var(--barra-f); color: var(--barra-t); font-variant-numeric: tabular-nums }
-.cuando b { font-size: 1.1875rem; font-weight: 660; margin-right: 4px }
-.hueco { position: absolute; left: 0; bottom: 40px; padding: 4px 12px; font-size: 0.875rem; font-weight: 600; background: var(--riesgo); color: var(--riesgo-t) }
-.hueco.busca { background: var(--barra-f); color: var(--barra-t) }
-.punto { margin-top: 10px; font-size: 0.9375rem }
-.tiempo-mapa { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px }
-.tiempo-mapa .chico { margin-top: 0 }
-.tiempo-mapa .chico:first-child { min-width: 92px }
-.tiempo-mapa .nota { margin: 0 }
-.tiempo-mapa progress { flex: 1; min-width: 120px; accent-color: var(--tinta) }
-.tiempo-mapa input { flex: 1 1 110px; min-width: 0; height: 44px; margin: 0; accent-color: var(--tinta) }
 .enlace { min-height: 44px; padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; cursor: pointer }
-.edades { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font-size: 0.875rem }
-.edades li { display: flex; align-items: center; gap: 7px }
-.edades i { display: inline-block; border-radius: 50% }
 .nubes { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 3px; margin-top: 10px; font-size: 0.8125rem; color: var(--tinta2) }
 .nubes i { grid-column: 1/-1; height: 10px; box-shadow: inset 0 0 0 1px var(--linea) }
 
@@ -199,19 +179,16 @@ td:first-child, th:first-child { text-align: left; padding-left: 0; white-space:
   .trazos { padding: 22px var(--der) 10px var(--borde); display: grid; grid-template-columns: 1fr 1.6fr; gap: 0 56px }
   .trazos ul { grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 0 }
   .trazos li { grid-template-columns: 1fr; align-items: start; gap: 8px }
-  .mapa { margin: 0 }
   .dias li { grid-template-columns: 150px 1fr 84px 70px }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important } }
 /* Letra muy grande en una pantalla angosta: de a uno por renglón */
 @media (max-width: 11em) { .frase { flex-wrap: wrap } .factores li > p:first-child span { white-space: normal; text-align: left } }
-/* Contraste forzado: los dibujos usan estas variables y el navegador no los toca. Los colores de los rayos quedan, porque son los del mapa */
+/* Contraste forzado: los dibujos usan estas variables y el navegador no los toca. */
 @media (forced-colors: active) {
   :root { --tinta: CanvasText !important; --tinta2: CanvasText !important; --c-tinta: CanvasText !important; --c-tinta2: CanvasText !important; --linea: GrayText !important; --hondo: Canvas !important; --suelo: Canvas !important; --suelo-b: Canvas !important; --noche: Canvas !important; --lluvia: LinkText !important; --foco: Highlight !important; --barra-t: ButtonText !important; --barra-l: ButtonBorder !important }
   .sello, .viejo { border: 1px solid }
-  .edades i, .cl, .rosa path { forced-color-adjust: none }
-  .edades i { box-shadow: 0 0 0 1px CanvasText }
+  .cl, .rosa path { forced-color-adjust: none }
   .barra-f i, .escala i, .cota i, .cota i::before, .cota i::after, .cota, .nubes i { forced-color-adjust: none }
   .barra-f .max { border: 1px solid CanvasText } .escala { border: 1px solid }
-  .escalas button[aria-pressed=true] { border-bottom: 4px solid Highlight }
 }

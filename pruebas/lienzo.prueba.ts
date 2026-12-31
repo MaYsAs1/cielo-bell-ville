@@ -1,0 +1,147 @@
+import fs from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CAPAS, FONDOS, GRUPOS, SOBRE, capaDe, tiempoDe, type CapaGibs } from '../src/mapa/catalogo';
+import { INICIAL, escribirConsulta, leerConsulta } from '../src/mapa/estado';
+import { leerHoras, pedirHoras, urlFocos, urlGibs } from '../src/mapa/gibs';
+import { enBarra } from '../src/mapa/leyenda';
+import { lugarDe, marcasDe } from '../src/mapa/linea';
+import { olvidar, pieza, protocolo, registro } from '../src/mapa/mosaicos';
+import { HORA, MIN } from '../src/nucleo/tiempo';
+
+describe('la dirección del mapa se puede compartir', () => {
+  it('ida y vuelta', () => {
+    const e = { ...INICIAL, capa: 'infrarrojo', sobre: new Set(['circulos'] as const), fondo: 'claro' as const, lat: -31.5, lon: -64.25, z: 8.5 };
+    expect(escribirConsulta(e)).toBe('?capa=infrarrojo&con=circulos&fondo=claro&lat=-31.5&lon=-64.25&z=8.5');
+    expect(leerConsulta(escribirConsulta(e))).toEqual(e);
+    const nada = { ...INICIAL, capa: null, sobre: new Set<never>(), lat: -32.626, lon: -62.689 };
+    expect(leerConsulta(escribirConsulta(nada))).toEqual(nada);
+  });
+  it('lo que falta o está mal queda como estaba, y sin nada del mapa no dice nada', () => {
+    expect(leerConsulta('')).toBeNull();
+    expect(leerConsulta('?otra=1')).toBeNull();
+    expect(leerConsulta('?capa=inventada&lat=900&lon=x&z=99&fondo=rosa&con=nada')).toEqual({ ...INICIAL, sobre: new Set() });
+    expect(leerConsulta('?lat=-30')).toEqual(INICIAL); // media coordenada no sirve
+    expect(leerConsulta('?z=')).toEqual(INICIAL);
+  });
+  it('arranca en Bell Ville', () => expect([INICIAL.lat, INICIAL.lon]).toEqual([-32.6259, -62.6887]));
+});
+
+describe('el catálogo', () => {
+  it('nombres únicos, con crédito, leyenda y explicación', () => {
+    const ids = CAPAS.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const c of CAPAS) {
+      expect(c.credito.length, c.id).toBeGreaterThan(0);
+      expect(c.que.length, c.id).toBeGreaterThan(30);
+      expect(tiempoDe(c.id)).toMatch(/observado|pronosticado/);
+      if (c.leyenda.tipo === 'escala') {
+        expect(c.leyenda.unidad, c.id).toBeTruthy();
+        const vs = c.leyenda.escala.map(([v]) => v);
+        expect(vs, c.id).toEqual([...vs].sort((a, b) => a - b));
+        for (const m of c.leyenda.marcas) { expect(enBarra(c.leyenda, m), `${c.id} ${m}`).toBeGreaterThanOrEqual(0); expect(m).toBeLessThanOrEqual(vs.at(-1)! * 1.05); }
+      }
+    }
+    expect(FONDOS.map((f) => f.capa)).toEqual(['argenmap_oscuro', 'capabaseargenmap']);
+    expect(SOBRE.length).toBeGreaterThan(2);
+    expect(GRUPOS.find((g) => g.id === 'satelite')?.tiempo).toBe('observado');
+  });
+  it('la lluvia por satélite avisa que llega tarde', () => {
+    const c = capaDe('lluvia-satelite')!;
+    expect(`${c.corto} ${c.que}`).toMatch(/horas de demora/);
+    expect(c.corto).toMatch(/no es lo que llueve ahora/);
+  });
+});
+
+describe('horas de la NASA', () => {
+  const xml = (d: string) => `<Domains><DimensionDomain><Domain>${d}</Domain></DimensionDomain></Domains>`;
+  const T = (s: string) => Date.parse(`2030-01-02T${s}:00Z`);
+  it('los huecos quedan como huecos', () => {
+    const hs = leerHoras(xml('2030-01-02T00:00:00Z/2030-01-02T00:20:00Z/PT10M,2030-01-02T00:50:00Z/2030-01-02T00:50:00Z/PT10M'));
+    expect(hs).toEqual(['00:00', '00:10', '00:20', '00:50'].map(T));
+    expect(leerHoras(xml('2030-01-01/2030-01-03/P1D'))).toHaveLength(3);
+    expect(leerHoras(xml(''))).toEqual([]);
+    expect(() => leerHoras('<html>mantenimiento</html>')).toThrow(/no dijo qué horas/);
+  });
+  it('las direcciones llevan la hora exacta', () => {
+    const c = capaDe('color') as CapaGibs, d = capaDe('humo') as CapaGibs;
+    expect(urlGibs(c, T('00:20'))).toBe('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_GeoColor/default/2030-01-02T00:20:00Z/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png');
+    expect(urlGibs(d, T('00:00'))).toContain('/default/2030-01-02/GoogleMapsCompatible_Level6/');
+    expect(urlFocos(T('00:00'))).toContain('BBOX={bbox-epsg-3857}');
+  });
+  it('sin imágenes nuevas lo dice, en vez de mostrar cualquier cosa', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(xml(''))));
+    await expect(pedirHoras(capaDe('color') as CapaGibs, T('01:00'))).rejects.toThrow(/no publicó imágenes/);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('línea de tiempo', () => {
+  const a = Date.UTC(2030, 0, 2, 12), pasado = Array.from({ length: 13 }, (_, i) => a + i * 10 * MIN), ahora = a + 170 * MIN;
+  it('lo observado termina antes de ahora, y lo que sigue no se puede elegir', () => {
+    const l = lugarDe({ tiempo: 'observado', horas: pasado, ahora });
+    expect(l.pct(a)).toBe(0);
+    expect(l.pct(pasado.at(-1)!)).toBeLessThan(l.pct(ahora));
+    expect(l.hora(l.pct(ahora))).toBe(pasado.at(-1));
+    expect(l.hora(l.pct(pasado[4]!))).toBe(pasado[4]);
+    expect(l.hora(99)).toBeNull();
+  });
+  it('en lo pronosticado, el pasado no se puede elegir', () => {
+    const hs = Array.from({ length: 49 }, (_, i) => a + (2 + i) * HORA);
+    const l = lugarDe({ tiempo: 'pronosticado', horas: hs, ahora });
+    expect(l.hora(2)).toBeNull();
+    expect(l.hora(100)).toBe(hs.at(-1));
+    expect(l.pct(hs.at(-1)!)).toBeCloseTo(100);
+  });
+  it('las marcas no se amontonan', () => {
+    expect(marcasDe(pasado).length).toBeLessThanOrEqual(7);
+    expect(marcasDe([a, a + 120 * HORA]).length).toBeLessThanOrEqual(7);
+  });
+});
+
+describe('cada imagen del mapa', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('createImageBitmap', async () => 'transparente');
+    vi.stubGlobal('ImageData', class {});
+    olvidar('x');
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  const url = pieza('x', 'https://ejemplo.org/1/2/3.png');
+  const pedirla = async (r: () => Promise<Response>, c = new AbortController()) => {
+    const f = vi.fn(r);
+    vi.stubGlobal('fetch', f);
+    const p = protocolo({ url }, c).then((v) => ({ v }), (e: Error) => ({ e }));
+    await vi.advanceTimersByTimeAsync(2000);
+    return { f, r: (await p) as { v?: { data: unknown }; e?: Error } };
+  };
+  it('anota la hora real que manda la fuente', async () => {
+    const { f, r } = await pedirla(async () => new Response(new Uint8Array(3), { headers: { 'content-type': 'image/png', 'layer-time-actual': '2030-01-02T00:20:00Z' } }));
+    expect(f).toHaveBeenCalledWith('https://ejemplo.org/1/2/3.png', expect.anything());
+    expect((r.v!.data as ArrayBuffer).byteLength).toBe(3);
+    expect(registro('x')).toMatchObject({ bien: 1, mal: 0, real: Date.UTC(2030, 0, 2, 0, 20) });
+  });
+  it('donde no hay imagen queda transparente y no cuenta como falla', async () => {
+    const { r } = await pedirla(async () => new Response('', { status: 404 }));
+    expect(r.v!.data).toBe('transparente');
+    expect(registro('x')).toMatchObject({ bien: 0, vacias: 1, mal: 0 });
+  });
+  it.each([['error del servidor', async () => new Response('', { status: 503 }), /error 503/], ['un XML de error con código 200', async () => new Response('<x/>', { headers: { 'content-type': 'text/xml' } }), /no es una imagen/], ['red caída', async () => { throw new TypeError('x'); }, /No se pudo llegar/]] as const)('%s: prueba otra vez y después lo anota', async (_n, resp, dice) => {
+    const { f, r } = await pedirla(resp);
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(r.e).toBeInstanceOf(Error);
+    expect(registro('x').mal).toBe(1);
+    expect(registro('x').error).toMatch(dice);
+  });
+  it('cortar un pedido viejo no es una falla', async () => {
+    const c = new AbortController();
+    const { f, r } = await pedirla(async () => { c.abort(); throw new DOMException('', 'AbortError'); }, c);
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(r.e!.name).toBe('AbortError');
+    expect(registro('x').mal).toBe(0);
+  });
+});
+
+it('la versión de las dos librerías del mapa está fija', () => {
+  const d = (JSON.parse(fs.readFileSync('package.json', 'utf8')) as { dependencies: Record<string, string> }).dependencies;
+  for (const k of ['maplibre-gl', '@openmeteo/weather-map-layer']) expect(d[k], k).toMatch(/^\d+\.\d+\.\d+$/);
+});

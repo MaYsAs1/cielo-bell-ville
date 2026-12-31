@@ -6,8 +6,7 @@ import { MIN } from '../src/nucleo/tiempo';
 import type { NucleoSeguido } from '../src/nucleo/nucleos';
 import base from '../src/geo/base.json';
 import pueblos from '../src/geo/pueblos.json';
-import { colores, contraste } from '../src/ui/color';
-import { colorNube, masNuevas } from '../src/ui/mapa';
+import { masNuevas } from '../src/mapa/rayos';
 import { describirNucleo, listaNucleos, seContradicen, sinNucleos } from '../src/ui/seguimiento';
 import type { Ventana } from '../src/fuentes/rayos';
 
@@ -29,11 +28,7 @@ describe('fondo del mapa', () => {
     expect(pueblos.filter((p) => distanciaKm(BELL_VILLE, { lat: p[1] as number, lon: p[2] as number }) < 30).map((p) => p[0])).toEqual(expect.arrayContaining(['Morrison', 'Ordóñez', 'Justiniano Posse']));
   });
   it('no se pide aparte: si el programa carga, el mapa está', () => {
-    expect(fs.readFileSync('src/ui/mapa.ts', 'utf8')).not.toMatch(/fetch\(|pedir\(/);
-  });
-  it('el suelo de noche no se confunde con el fondo de la página', () => {
-    const c = colores(-30, 0);
-    expect(contraste(colorNube(20, true), c.tinta.hondo)).toBeGreaterThan(1.2);
+    expect(fs.readFileSync('src/mapa/lienzo.ts', 'utf8')).not.toMatch(/fetch\(|pedir\(/);
   });
 });
 

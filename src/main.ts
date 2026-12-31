@@ -1,4 +1,4 @@
-import { html, render, type TemplateResult } from 'lit-html';
+import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { App } from './app/app';
 import { Avisos } from './app/avisos';
@@ -11,10 +11,11 @@ import { ahora as paginaAhora } from './ui/ahora';
 import { cartel } from './ui/avisos';
 import { aplicar, colores } from './ui/color';
 import { dibujarCorte } from './ui/corte';
-import { Mapa, seccionMapa } from './ui/mapa';
 import { menu } from './ui/menu';
-import { cabecera, mas, paginaAire, paginaModelos, paginaNormal, paginaRango, paginaSol, perdida, pronostico, tormentas, type Todo } from './ui/secciones';
+import { mas, paginaAire, paginaModelos, paginaNormal, paginaRango, paginaSol, perdida, pronostico, tormentas, type Todo } from './ui/secciones';
 import { crearTrueno, pie } from './ui/trueno';
+import type { PaginaMapa } from './mapa/pagina';
+import './mapa/marco.css';
 
 const raiz = document.getElementById('app')!;
 raiz.textContent = '';
@@ -32,7 +33,15 @@ const trueno = crearTrueno(() => app.cambio(), () => app.suelo(reloj.ahora()).t)
 const avisos = new Avisos(() => app.cambio(), () => void app.rayos.pedir());
 app.vigilando = () => avisos.prendido;
 
-const mapa = new Mapa(app, 'mapa', () => app.historia.tiempos);
+// El mapa pesa más que todo el resto junto: se baja recién al entrar
+let mapa: PaginaMapa | null = null, sinMapa = false, trayendo = false;
+function traerMapa(): void {
+  if (mapa || trayendo || sinMapa) return;
+  trayendo = true;
+  import('./mapa/pagina').then((m) => { mapa = new m.PaginaMapa(app, rutas); }, () => { sinMapa = true; }).finally(() => { trayendo = false; app.cambio(); });
+}
+const seccionMapa = (ahora: number) => mapa ? mapa.vista(ahora) : html`<div class="mapa"><h1 class="oculto">Mapa</h1><div class="m-carga">${sinMapa
+  ? html`<p>No se pudo bajar el mapa. Hace falta conexión.</p><button type="button" class="chico" @click=${() => location.reload()}>Probar de nuevo</button>` : html`<p>Abriendo el mapa…</p>`}</div></div>`;
 const rutas = new Rutas(() => {
   // El contenido ya está: se dibuja en el momento, así al volver la página aparece a la altura en que se la dejó
   pintar();
@@ -52,8 +61,11 @@ const mide = new ResizeObserver((es) => {
   if (cambio) app.cambio();
 });
 
+/** Las barras aparecen y desaparecen según la sección */
+let medirBarras = () => {};
+
 const VISTAS: Record<Exclude<IdRuta, 'ahora'>, (t: Todo) => TemplateResult> = {
-  mapa: ({ ahora }) => html`${cabecera(rutas, rutas.actual!, ahora)}<div class="tierra"><section id="planta">${seccionMapa(app, mapa, mapa.vista(ahora), ahora, colores(alturaSol(ahora, BELL_VILLE), 0))}</section></div>`,
+  mapa: ({ ahora }) => seccionMapa(ahora),
   pronostico, tormentas, mas, modelos: paginaModelos, rango: paginaRango, normal: paginaNormal, sol: paginaSol, aire: paginaAire,
 };
 
@@ -66,6 +78,8 @@ function pintar(): void {
   const nube = corte?.tope?.tipo === 'nube' ? 1 : (app.actual(ahora)?.v.cloud_cover ?? 0) / 100;
   const col = colores(alturaSol(ahora, BELL_VILLE), nube);
   aplicar(col);
+  document.documentElement.dataset.ruta = id;
+  if (id === 'mapa') traerMapa(); else mapa?.desmontar();
   document.title = r ? (r.id === 'ahora' ? 'Cielo Bell Ville' : `${r.titulo} · Cielo Bell Ville`) : 'No existe · Cielo Bell Ville';
   const ancho = (q: string) => anchos.get(q) ?? 0;
   const contenido = !r ? perdida(rutas)
@@ -74,15 +88,16 @@ function pintar(): void {
   render(html`${cartel(avisos, ahora)}
     ${menu(rutas, e.cercano !== null && e.cercano.km < 60, `${diaSemana(ahora)} ${fechaCorta(ahora)}, ${horaLocal(ahora)}`)}
     <main id="pagina" tabindex="-1" class=${`v-${id}`}>${keyed(id, contenido)}</main>
-    ${pie(trueno, e, ahora, id === 'tormentas', rutas.href('tormentas'))}`, raiz);
+    ${id === 'mapa' ? nothing : pie(trueno, e, ahora, id === 'tormentas', rutas.href('tormentas'))}`, raiz);
 
   app.extras.observar(raiz);
+  medirBarras();
   for (const el of raiz.querySelectorAll('[data-ancho]')) if (!medidas.has(el)) { medidas.add(el); mide.observe(el); }
   // El panel del trueno flota sobre la página: lo que se recorre con el teclado tiene que quedar arriba de él
   document.documentElement.style.setProperty('--panel', `${trueno.fase ? document.getElementById('tr-panel')?.offsetHeight ?? 0 : 0}px`);
   const tSuelo = app.suelo(ahora).t ?? corte?.perfil[0]?.t ?? null;
   if (id === 'tormentas') dibujarCorte(app, corte, tSuelo, col);
-  if (id === 'mapa') mapa.dibujar(mapa.vista(ahora), corte?.perfil ?? [], tSuelo, mapa.cuadro === null ? app.nucleos(ahora) : [], col);
+  if (id === 'mapa' && mapa) mapa.montar(document.getElementById('lienzo')!);
 }
 
 pintar();
@@ -95,12 +110,13 @@ const medir = new ResizeObserver(() => {
   for (const [k, v] of [['--menu', abajo], ['--pie', alto('.pie') + abajo], ['--cartel', alto('.cartel')]] as const) document.documentElement.style.setProperty(k, `${v}px`);
   app.cambio();
 });
-for (const q of document.querySelectorAll('.menu, .pie, .cartel')) medir.observe(q);
+medirBarras = () => { for (const q of raiz.querySelectorAll('.menu, .pie, .cartel')) if (!medidas.has(q)) { medidas.add(q); medir.observe(q); } };
+medirBarras();
 window.addEventListener('resize', app.cambio);
 void document.fonts.ready.then(app.cambio);
-setInterval(() => { app.latido(); app.cambio(); }, 15_000);
+setInterval(() => { app.latido(); mapa?.latido(); app.cambio(); }, 15_000);
 registrarPWA(() => trueno.midiendo || avisos.prendido);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { app.volver(); app.cambio(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { app.volver(); mapa?.volver(); app.cambio(); } });
 window.addEventListener('online', () => { for (const f of app.fuentes) if (f.error) void f.pedir(); });
 // Se tocó un aviso de rayos: a Tormentas
 try { navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data === 'tormentas') rutas.ir('tormentas'); }); } catch { /* marco aislado */ }

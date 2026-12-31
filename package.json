@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Página meteorológica local para Bell Ville, Córdoba, Argentina",
-  "engines": { "node": ">=22.19" },
+  "engines": {
+    "node": ">=22.19"
+  },
   "scripts": {
     "dev": "vite",
     "start": "vite build && vite preview",
@@ -14,7 +16,9 @@
     "worker": "vite build && node --env-file=worker/local.env node_modules/wrangler/bin/wrangler.js dev"
   },
   "dependencies": {
-    "lit-html": "^3.3.3"
+    "@openmeteo/weather-map-layer": "0.4.2",
+    "lit-html": "^3.3.3",
+    "maplibre-gl": "6.23.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261227.1",

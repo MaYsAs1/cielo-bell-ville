@@ -9,8 +9,8 @@ import { join, resolve, sep } from 'node:path';
 import type { Plugin } from 'vite';
 import { RUTAS } from '../src/app/rutas.ts';
 
-/** Lo que hace falta para abrir la página sin conexión. El resto de public/ (los íconos) se pide a la red. */
-const ADENTRO = /^(index\.html|assets\/.+(?<!\.map)|fuentes-letra\/.+|geo\/.+|clima-normal\.json|favicon\.svg|manifest\.webmanifest)$/;
+/** Lo que hace falta para abrir la página sin conexión. Lo del mapa se guarda al usarlo, y los íconos se piden a la red. */
+const ADENTRO = /^(index\.html|assets\/(?!aparte\/).+(?<!\.map)|fuentes-letra\/.+|geo\/.+|clima-normal\.json|favicon\.svg|manifest\.webmanifest)$/;
 
 export function cascara(): Plugin {
   let dist = '', base = '/';
