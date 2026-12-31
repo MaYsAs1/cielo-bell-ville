@@ -1,5 +1,8 @@
 /** Pedidos con límite de tiempo y errores que se pueden mostrar tal cual. */
 
+/** Dirección de algo de esta misma página, que puede vivir en una subcarpeta: en GitHub Pages es /nombre-del-repositorio/ */
+export const propia = (ruta: string) => import.meta.env.BASE_URL + ruta;
+
 export class ErrorFuente extends Error {
   constructor(mensaje: string, readonly reintentarEn?: number) {
     super(mensaje);
@@ -31,7 +34,7 @@ export async function pedir(url: string, o: RequestInit & { limiteMs?: number } 
     if (r.status === 429) throw new ErrorFuente('Se alcanzó el límite de consultas de la fuente.', Number(r.headers.get('retry-after')) * 1000 || undefined);
     if (r.status === 404) throw new ErrorFuente('La fuente no tiene ese dato publicado.');
     // /api/ explica en castellano qué pasó con la fuente
-    const propio = url.startsWith('/api/') ? ((await r.json().catch(() => null)) as { error?: string } | null)?.error : undefined;
+    const propio = url.startsWith(propia('api/')) ? ((await r.json().catch(() => null)) as { error?: string } | null)?.error : undefined;
     throw new ErrorFuente(propio ?? `La fuente respondió con error ${r.status}.`);
   } catch (e) {
     if (e instanceof ErrorFuente) throw e;

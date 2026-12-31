@@ -5,6 +5,7 @@ import type { Cuadro } from '../app/historia';
 import type { CampoIR } from '../fuentes/infrarrojo';
 import { mercX, mercY } from '../fuentes/infrarrojo';
 import type { Ventana } from '../fuentes/rayos';
+import { propia } from '../fuentes/red';
 import { COBERTURA_MINIMA, minutosVistos } from '../nucleo/estado';
 import { BELL_VILLE, aAngulos, aLatLon, aPlano, dePlano, nombreRumbo } from '../nucleo/geo';
 import type { NucleoSeguido } from '../nucleo/nucleos';
@@ -37,7 +38,7 @@ export class Mapa {
 
   /** @param id del canvas; @param tiempos los de la animación que maneja este mapa */
   constructor(private readonly app: App, private readonly id: string, private readonly tiempos: () => number[], private readonly alTerminar: 'ahora' | 'quedarse' = 'quedarse') {
-    Mapa.fondo ??= Promise.all([fetch('/geo/base.json').then((r) => r.json()), fetch('/geo/pueblos.json').then((r) => r.json())]) as Promise<[Base, Pueblo[]]>;
+    Mapa.fondo ??= Promise.all([fetch(propia('geo/base.json')).then((r) => r.json()), fetch(propia('geo/pueblos.json')).then((r) => r.json())]) as Promise<[Base, Pueblo[]]>;
     Mapa.fondo.then(([b, p]) => { this.base = b; this.pueblos = p; this.firma = ''; app.cambio(); })
       .catch(() => { Mapa.fondo = null; /* sin líneas de fondo el mapa igual sirve: tiene círculos, norte y escala */ });
   }

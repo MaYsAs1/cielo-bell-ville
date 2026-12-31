@@ -1,7 +1,7 @@
 /** Repetición de la tormenta del 30/12/2026, de 00:00 a 03:00 hora local, con los datos guardados en la página. */
 import type { CampoIR } from '../fuentes/infrarrojo';
 import { LARGO_VENTANA, type DatosRayos, type Ventana } from '../fuentes/rayos';
-import { mensajeDe, pedir, pedirJSON } from '../fuentes/red';
+import { mensajeDe, pedir, pedirJSON, propia } from '../fuentes/red';
 import { evaluar, type EstadoAhora } from '../nucleo/estado';
 import { dePlano } from '../nucleo/geo';
 import { RADIO_DETECCION_KM } from '../nucleo/glm';
@@ -33,7 +33,7 @@ export class Repeticion {
     this.error = null;
     this.cambio();
     try {
-      const a = await pedirJSON<Archivo>('/repeticion/datos.json');
+      const a = await pedirJSON<Archivo>(propia('repeticion/datos.json'));
       // El nombre de la imagen es el inicio de sus 5 minutos
       this.ventanas = a.cuadros.map((c) => {
         const b = Uint8Array.from(atob(c.celdas), (q) => q.charCodeAt(0)), v = new Int16Array(b.buffer);
@@ -77,7 +77,7 @@ export class Repeticion {
 }
 
 async function campo(g: Archivo['ir'], t: number): Promise<CampoIR> {
-  const r = await pedir(`/repeticion/ir_${new Date(t).toISOString().slice(11, 16).replace(':', '')}.png`);
+  const r = await pedir(propia(`repeticion/ir_${new Date(t).toISOString().slice(11, 16).replace(':', '')}.png`));
   const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const c = new OffscreenCanvas(g.w, g.h).getContext('2d', { willReadFrequently: true })!;
   c.drawImage(bmp, 0, 0);

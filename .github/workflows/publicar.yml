@@ -1,0 +1,52 @@
+# Publica la página en GitHub Pages: con cada cambio, y cada media hora para renovar los informes de los aeropuertos.
+# El resto de los datos los pide el navegador directamente a cada fuente.
+name: Publicar
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Sin las imágenes de validación, que pesan 100 MB y no hacen falta para armarla
+          sparse-checkout: |
+            herramientas
+            public
+            src
+            worker
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - id: pages
+        uses: actions/configure-pages@v6
+      - run: npx vite build --base="$BASE/" --sourcemap false
+        env:
+          BASE: ${{ steps.pages.outputs.base_path }}
+      - run: npx tsx herramientas/metar-estatico.ts dist/api/metar
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - id: publicar
+        uses: actions/deploy-pages@v5

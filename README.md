@@ -18,7 +18,11 @@ npm run worker   # lo mismo que npm start, pero sobre el Worker de Cloudflare: h
 
 Para verla en el celular dentro de tu red: `npm start -- --host`. Por HTTP común no se puede instalar ni usar sin conexión: el navegador lo permite solo en `localhost` o con HTTPS.
 
-No está publicada en ningún lado. El Worker (`worker/`, `wrangler.jsonc`) ya está listo para eso, pero hay que decidirlo.
+## Cómo publicarla
+
+**GitHub Pages:** en el repositorio, Settings → Pages → Source: "GitHub Actions". Desde ahí, `.github/workflows/publicar.yml` la publica con cada cambio en `main`, y cada media hora para renovar los informes de los aeropuertos. El resto de los datos los pide el navegador a cada fuente. Con el plan gratis, el repositorio tiene que ser público. GitHub apaga las tareas programadas si pasan 60 días sin cambios: ahí los aeropuertos quedan viejos, la página lo avisa, y se vuelven a prender desde la pestaña Actions.
+
+**Cloudflare:** el Worker (`worker/`, `wrangler.jsonc`) también está listo, y ahí los aeropuertos se piden en el momento.
 
 ## Cómo está armada
 
@@ -27,6 +31,7 @@ No está publicada en ningún lado. El Worker (`worker/`, `wrangler.jsonc`) ya e
 | `src/nucleo` | Los cálculos, sin nada de pantalla: proyección del satélite, detección de rayos, seguimiento, perfil, índice |
 | `src/fuentes` | Un archivo por fuente de datos |
 | `src/app`, `src/ui` | Estado de la página y lo que se ve |
+| `.github/workflows` | La publicación en GitHub Pages |
 | `worker` | Lo único que necesita servidor: los METAR, que no se pueden leer desde el navegador |
 | `datos` | Imágenes de la tormenta del 30/12/2026, validación de la detección y las 13 noches de rayos con las que se ajustó y midió el seguimiento |
 | `herramientas` | Programas para validar la detección (`validar-rayos.ts`), medir el seguimiento (`retroprueba.ts`) y rehacer los datos guardados |
@@ -45,7 +50,7 @@ No está publicada en ningún lado. El Worker (`worker/`, `wrangler.jsonc`) ya e
 
 ## Qué quedó sin hacer
 
-- Publicarla.
+- Publicarla: está todo listo, falta hacerlo.
 - Avisos con la página cerrada: harían falta un servidor siempre prendido y notificaciones push.
 - Verla con una tormenta real de día: de día se probó con datos de la madrugada corridos de hora.
 - Probarla en teléfonos reales: se revisó en Chromium con tamaño de celular, no en Safari ni en un iPhone.

@@ -8,10 +8,10 @@ import type { Plugin } from 'vite';
 const ADENTRO = /^(index\.html|assets\/.+(?<!\.map)|fuentes-letra\/.+|geo\/.+|clima-normal\.json|favicon\.svg|manifest\.webmanifest)$/;
 
 export function cascara(): Plugin {
-  let dist = '';
+  let dist = '', base = '/';
   return {
     name: 'cascara', apply: 'build', enforce: 'post',
-    configResolved(c) { dist = resolve(c.root, c.build.outDir); },
+    configResolved(c) { dist = resolve(c.root, c.build.outDir); base = c.base; },
     async closeBundle(error) {
       if (error) return;
       const todos = (await readdir(dist, { recursive: true, withFileTypes: true }))
@@ -21,9 +21,9 @@ export function cascara(): Plugin {
       const h = createHash('sha256').update(plantilla);
       for (const f of todos) h.update(f).update(await readFile(join(dist, f)));
       const version = h.digest('hex').slice(0, 12);
-      const lista = todos.map((f) => (f === 'index.html' ? '/' : `/${f}`));
-      const sw = plantilla.replace("'__VERSION__'", () => JSON.stringify(version)).replace("['__ARCHIVOS__']", () => JSON.stringify(lista));
-      if (sw.includes('__VERSION__') || sw.includes('__ARCHIVOS__')) throw new Error('No se pudo armar sw.js: cambió la plantilla.');
+      const lista = todos.map((f) => base + (f === 'index.html' ? '' : f));
+      const sw = plantilla.replace("'__VERSION__'", () => JSON.stringify(version)).replace("['__ARCHIVOS__']", () => JSON.stringify(lista)).replace("'__BASE__'", () => JSON.stringify(base));
+      if (/__(VERSION|ARCHIVOS|BASE)__/.test(sw)) throw new Error('No se pudo armar sw.js: cambió la plantilla.');
       await writeFile(join(dist, 'sw.js'), sw);
     },
   };

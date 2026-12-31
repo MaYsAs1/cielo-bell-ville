@@ -1,6 +1,7 @@
 /** Avisos de rayos cerca, con la página abierta. La decisión es pura (`decidir`); el resto habla con el navegador. */
 import { RATO, distanciaTexto, type EstadoAhora, type Paso } from '../nucleo/estado';
 import { LARGO_VENTANA } from '../fuentes/rayos';
+import { propia } from '../fuentes/red';
 import { MIN, las, lasHoras, reloj } from '../nucleo/tiempo';
 
 /**
@@ -180,7 +181,7 @@ export class Avisos {
     if (this.permiso !== 'granted') return;
     // `renotify`: que el segundo aviso también suene, aunque reemplace al primero
     const tag = a.tipo === 'sin-dato' ? 'rayos-falta' : a.tipo === 'prueba' ? 'rayos-prueba' : 'rayos';
-    const o = { body: `${a.texto} No es una alerta oficial.`, tag, renotify: true, icon: '/iconos/icono-192.png', lang: 'es-AR' };
+    const o = { body: `${a.texto} No es una alerta oficial.`, tag, renotify: true, icon: propia('iconos/icono-192.png'), lang: 'es-AR' };
     try {
       // En Chrome para Android solo anda a través del service worker
       const reg = await navigator.serviceWorker?.getRegistration();

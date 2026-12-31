@@ -1,5 +1,5 @@
 import { traducirMetar, type Metar } from '../nucleo/metar';
-import { ErrorFuente, pedirJSON } from './red';
+import { ErrorFuente, pedirJSON, propia } from './red';
 import { horaPedido } from './hora';
 
 export const ESTACIONES = [
@@ -17,7 +17,7 @@ export interface InformeMetar {
 interface Bruto { icaoId?: string; rawOb?: string; obsTime?: number }
 
 export async function pedirMetar(): Promise<InformeMetar> {
-  const v = await pedirJSON<Bruto[] | { error?: string }>('/api/metar');
+  const v = await pedirJSON<Bruto[] | { error?: string }>(propia('api/metar'));
   if (!Array.isArray(v)) throw new ErrorFuente(v.error ?? 'El servicio de aeropuertos respondió otra cosa.');
   const pedido = await horaPedido();
   const por: InformeMetar['por'] = Object.fromEntries(ESTACIONES.map((e) => [e.id, null]));

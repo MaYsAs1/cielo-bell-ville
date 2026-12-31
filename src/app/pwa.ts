@@ -1,4 +1,5 @@
 /** Registra el service worker (solo en la versión publicada) y pasa a la versión nueva sin interrumpir a nadie. */
+import { propia } from '../fuentes/red';
 import { HORA } from '../nucleo/tiempo';
 
 /** @param ocupado true mientras recargar haría perder algo: una medición en marcha, o los avisos, que sin un toque nuevo quedan sin sonido */
@@ -24,7 +25,7 @@ export function registrarPWA(ocupado: () => boolean = () => false): void {
     habia = true;
   });
 
-  void sw.register('/sw.js').then((reg) => {
+  void sw.register(propia('sw.js')).then((reg) => {
     const seguir = (w: ServiceWorker | null) => {
       if (!w || !sw.controller) return;
       const listo = () => { if (w.state === 'installed') { nuevo = w; intentar(); } };

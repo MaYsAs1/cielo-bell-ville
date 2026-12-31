@@ -1,19 +1,18 @@
 {
-  "id": "/",
   "name": "Cielo Bell Ville",
   "short_name": "Cielo",
   "description": "Rayos, nubes y pronóstico sobre Bell Ville, Córdoba.",
   "lang": "es-AR",
   "dir": "ltr",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#050d1b",
   "theme_color": "#050d1b",
   "categories": ["weather"],
   "icons": [
-    { "src": "/iconos/icono-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/iconos/icono-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/iconos/icono-recortable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "iconos/icono-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "iconos/icono-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "iconos/icono-recortable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

@@ -5,6 +5,8 @@
  */
 const VERSION = '__VERSION__';
 const ARCHIVOS = ['__ARCHIVOS__'];
+/** Dónde vive la página: / o una subcarpeta */
+const BASE = '__BASE__';
 const PREFIJO = 'cascara-';
 const CACHE = PREFIJO + VERSION;
 /** Con señal mala, después de esto se abre la copia */
@@ -34,15 +36,15 @@ async function abrirPagina(pedido) {
     const r = await Promise.race([red, demora]);
     if (r.status < 500) return r;
   } catch { /* sin conexión o demasiado lenta */ }
-  return (await (await caches.open(CACHE)).match('/')) ?? red;
+  return (await (await caches.open(CACHE)).match(BASE)) ?? red;
 }
 
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   // Otras páginas y /api/: directo a la red, sin guardar nada
-  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/')) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith(`${BASE}api/`)) return;
   if (e.request.mode === 'navigate') {
-    if (u.pathname === '/' || u.pathname === '/index.html') e.respondWith(abrirPagina(e.request));
+    if (u.pathname === BASE || u.pathname === `${BASE}index.html`) e.respondWith(abrirPagina(e.request));
     return;
   }
   if (!ARCHIVOS.includes(u.pathname)) return;
@@ -54,6 +56,6 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil((async () => {
     const [c] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    await (c ? c.focus() : self.clients.openWindow('/'));
+    await (c ? c.focus() : self.clients.openWindow(BASE));
   })());
 });

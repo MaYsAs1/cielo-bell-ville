@@ -1,5 +1,6 @@
 /** La hora del servidor de la página, para darse cuenta de si el teléfono la tiene mal. */
 import { MIN, reloj } from '../nucleo/tiempo';
+import { propia } from './red';
 
 const CADA = 10 * MIN, LIMITE_MS = 2500;
 /** En performance.now(): con el teléfono dormido se frena, pero al despertar la hora salta y se pregunta igual */
@@ -8,10 +9,12 @@ let enCurso: Promise<void> | null = null;
 
 async function preguntar(): Promise<void> {
   try {
-    // Cualquier respuesta trae la hora en el encabezado Date. HEAD: sin contenido, y el service worker no la toca
-    const r = await fetch('/favicon.svg', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(LIMITE_MS) });
+    // Cualquier respuesta trae la hora en el encabezado Date. HEAD: sin contenido, y el service worker no la toca.
+    // El número del final es para que conteste el servidor y no una copia guardada en el camino
+    const r = await fetch(`${propia('favicon.svg')}?${Date.now()}`, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(LIMITE_MS) });
     const t = Date.parse(r.headers.get('date') ?? '');
-    if (t) reloj.fijar(t + (Number(r.headers.get('age')) || 0) * 1000);
+    // Con una copia no se sabe si Date es la hora de ahora o la de cuando se guardó: depende del servicio
+    if (t && !(Number(r.headers.get('age')) > 20)) reloj.fijar(t);
   } catch {
     // Sin servidor queda el otro testigo, el satélite
   }

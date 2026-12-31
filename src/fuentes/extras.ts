@@ -2,7 +2,7 @@
 import type { SeriesModelo } from '../nucleo/acuerdo';
 import { decodificar, type ArchivoClima, type NormalDia } from '../nucleo/normal';
 import { LUGAR, type Serie } from './openmeteo';
-import { ErrorFuente, pedirJSON } from './red';
+import { ErrorFuente, pedirJSON, propia } from './red';
 import { horaPedido } from './hora';
 
 type Columnas = Record<string, Serie | undefined>;
@@ -95,6 +95,6 @@ export const pedirAire = async () => leerAire(await pedirJSON(URL_AIRE), await h
 /* Lo normal: archivo propio, hecho con herramientas/clima-normal.ts */
 export interface Clima { desde: number; hasta: number; dias: NormalDia[] }
 export async function pedirClima(): Promise<Clima> {
-  const a = await pedirJSON<ArchivoClima>(`${import.meta.env.BASE_URL}clima-normal.json`);
+  const a = await pedirJSON<ArchivoClima>(propia('clima-normal.json'));
   return { desde: a.desde, hasta: a.hasta, dias: decodificar(a) };
 }
