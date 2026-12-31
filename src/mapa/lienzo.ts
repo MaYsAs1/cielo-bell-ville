@@ -62,6 +62,8 @@ export class Lienzo {
   private pendientes: (() => void)[] = [];
   private dia: number | null = null;
   private factorCurvas = 1;
+  /** A la hora pedida de la capa le faltan pedazos. Verdadero: no mostrarla, va a venir otra */
+  alFaltar: (t: number) => boolean = () => false;
 
   constructor(caja: HTMLElement, o: { lat: number; lon: number; z: number; fondo: IdFondo }, private readonly avisar: () => void) {
     this.fondo = o.fondo;
@@ -95,7 +97,7 @@ export class Lienzo {
     });
     const m = this.mapa;
     seguirVista(() => { const b = m.getBounds(); return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]; });
-    this.principal = new Pista(m, (f, url) => this.armarPrincipal(f, url), ([c], ver) => m.setPaintProperty(c!, 'raster-opacity', ver ? this.opacidad : 0));
+    this.principal = new Pista(m, (f, url) => this.armarPrincipal(f, url), ([c], ver) => m.setPaintProperty(c!, 'raster-opacity', ver ? this.opacidad : 0), (t) => this.alFaltar(t));
     const pintarLineas = (capas: string[], ver: boolean) => { for (const c of capas) m.setPaintProperty(c, m.getLayer(c)!.type === 'line' ? 'line-opacity' : 'text-opacity', ver ? 1 : 0); };
     this.trazos = { flechas: new Pista(m, (f, url) => this.armarFlechas(f, url), pintarLineas), curvas: new Pista(m, (f, url) => this.armarCurvas(f, url), pintarLineas) };
     this.mapa.touchZoomRotate.disableRotation();

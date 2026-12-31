@@ -7,7 +7,7 @@ import { enBarra } from '../src/mapa/leyenda';
 import { lugarDe, marcasDe } from '../src/mapa/linea';
 import { horasDe, leerCorrida, masCercana, piezaModelo, rgba, urlModelo } from '../src/mapa/modelos';
 import { aclarar } from '../src/mapa/fondo';
-import { hayAlgo, manchasDe, olvidar, pieza, protocolo, registro } from '../src/mapa/mosaicos';
+import { hayAlgo, manchasDe, olvidar, pieza, protocolo, registro, tieneQueEstar } from '../src/mapa/mosaicos';
 import { pasadaDe } from '../src/mapa/pasada';
 import { HORA, MIN } from '../src/nucleo/tiempo';
 
@@ -166,10 +166,10 @@ describe('cada imagen del mapa', () => {
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
   const url = pieza('x', 'https://ejemplo.org/1/2/3.png');
-  const pedirla = async (r: () => Promise<Response>, c = new AbortController()) => {
+  const pedirla = async (r: () => Promise<Response>, c = new AbortController(), dir = url) => {
     const f = vi.fn(r);
     vi.stubGlobal('fetch', f);
-    const p = protocolo({ url }, c).then((v) => ({ v }), (e: Error) => ({ e }));
+    const p = protocolo({ url: dir }, c).then((v) => ({ v }), (e: Error) => ({ e }));
     await vi.advanceTimersByTimeAsync(2000);
     return { f, r: (await p) as { v?: { data: unknown }; e?: Error } };
   };
@@ -183,6 +183,26 @@ describe('cada imagen del mapa', () => {
     const { r } = await pedirla(async () => new Response('', { status: 404 }));
     expect(r.v!.data).toBe('transparente');
     expect(registro('x')).toMatchObject({ bien: 0, vacias: 1, mal: 0 });
+  });
+  const goes = pieza('x', 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Air_Mass/default/2030-01-02T00:20:00Z/GoogleMapsCompatible_Level6/6/38/20.png');
+  it('si el satélite tendría que tener ese pedazo, insiste: según el servidor está o no está', async () => {
+    let n = 0;
+    const { f } = await pedirla(async () => (++n < 3 ? new Response('', { status: 404 }) : new Response(new Uint8Array(3), { headers: { 'content-type': 'image/png' } })), undefined, goes);
+    expect(f).toHaveBeenCalledTimes(3);
+    expect(registro('x')).toMatchObject({ bien: 1, faltan: 0, vacias: 0 });
+  });
+  it('si no aparece, queda anotado que falta: no es lo mismo que no haya nada', async () => {
+    const { f, r } = await pedirla(async () => new Response('', { status: 404 }), undefined, goes);
+    expect(f).toHaveBeenCalledTimes(3);
+    expect(r.v!.data).toBe('transparente');
+    expect(registro('x')).toMatchObject({ bien: 0, faltan: 1, vacias: 0, mal: 0 });
+  });
+  it('sabe qué parte del planeta ve el GOES-19', () => {
+    const u = (z: number, y: number, x: number, capa = 'GOES-East_ABI_Air_Mass') => `https://x/${capa}/default/default/G/${z}/${y}/${x}.png`;
+    expect(tieneQueEstar(u(5, 19, 10))).toBe(true); // Córdoba
+    expect(tieneQueEstar(u(3, 4, 4))).toBe(false); // África
+    expect(tieneQueEstar(u(3, 7, 2))).toBe(false); // Antártida
+    expect(tieneQueEstar(u(5, 19, 10, 'IMERG_Precipitation_Rate_30min'))).toBe(false);
   });
   it.each([['error del servidor', async () => new Response('', { status: 503 }), /error 503/], ['un XML de error con código 200', async () => new Response('<x/>', { headers: { 'content-type': 'text/xml' } }), /no es una imagen/], ['red caída', async () => { throw new TypeError('x'); }, /No se pudo llegar/]] as const)('%s: prueba otra vez y después lo anota', async (_n, resp, dice) => {
     const { f, r } = await pedirla(resp);

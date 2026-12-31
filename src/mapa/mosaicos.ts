@@ -7,10 +7,12 @@ import { ErrorFuente, mensajeDe } from '../fuentes/red';
 
 export class Registro {
   bien = 0; vacias = 0; mal = 0;
+  /** Pedazos que tendrían que estar y la fuente dice que no tiene */
+  faltan = 0;
   error: string | null = null;
   /** Las partes de las imágenes que tienen algo pintado. null: no hace falta mirarlo */
   manchas: Caja[] | null = null;
-  /** Hora que mandó la fuente con la imagen */
+  /** Hora que mandó la fuente con la imagen. Si los pedazos traen distintas, la más vieja */
   real: number | null = null;
 }
 const registros = new Map<string, Registro>();
@@ -63,15 +65,32 @@ async function traer(url: string, signal: AbortSignal): Promise<{ datos: ArrayBu
 /** Un punto transparente: MapLibre necesita una imagen aunque no haya nada */
 const vacio = () => createImageBitmap(new ImageData(1, 1));
 
+/**
+ * El GOES-19 ve medio planeta desde los 75,2° oeste: ahí adentro siempre hay imagen. La NASA anuncia una hora antes de tenerla
+ * en todos sus servidores, y según cuál conteste el mismo pedazo está o no está. Un hueco se confundiría con cielo despejado.
+ */
+export function tieneQueEstar(url: string): boolean {
+  const m = /\/GOES-East_.*\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(url);
+  if (!m) return false;
+  const n = 2 ** +m[1]!, lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (+m[2]! + 0.5)) / n))), lon = ((+m[3]! + 0.5) / n) * 360 - 180;
+  return Math.cos(lat) * Math.cos(((lon + 75.2) * Math.PI) / 180) > 0.45;
+}
+const REINTENTOS = [500, 1100];
+
 export const protocolo: AddProtocolAction = async (p, control) => {
   const [, clave, url] = /^pieza:\/\/([^/]+)\/(.*)$/.exec(p.url)!;
   const g = registro(clave!);
-  for (let intento = 0; ; intento++) {
+  for (let intento = 0, huecos = 0; ; intento++) {
     try {
       const { datos, real } = await traer(url!, control.signal);
-      if (!datos) { g.vacias++; return { data: await vacio() }; }
+      if (!datos) {
+        const falta = tieneQueEstar(url!);
+        if (falta && huecos < REINTENTOS.length) { await pausa(REINTENTOS[huecos++]!, control.signal); intento--; continue; }
+        if (falta) g.faltan++; else g.vacias++;
+        return { data: await vacio() };
+      }
       g.bien++;
-      if (real !== null) g.real = real;
+      if (real !== null) g.real = Math.min(g.real ?? real, real);
       const m = g.manchas && /\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(url!); // en la NASA va la fila antes que la columna
       if (m) mirar(g, await createImageBitmap(new Blob([datos])), +m[1]!, +m[3]!, +m[2]!);
       return { data: datos };

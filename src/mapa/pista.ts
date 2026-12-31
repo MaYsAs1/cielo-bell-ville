@@ -17,7 +17,9 @@ export class Pista {
    * `armar` agrega la fuente con ese nombre y sus capas, sin que se vean, y devuelve las capas.
    * `pintar` las muestra o las esconde: esconder es dejarlas transparentes, porque si no MapLibre no las baja.
    */
-  constructor(private readonly mapa: ml.Map, private readonly armar: (fuente: string, url: string) => string[], private readonly pintar: (capas: string[], ver: boolean) => void) {}
+  constructor(private readonly mapa: ml.Map, private readonly armar: (fuente: string, url: string) => string[], private readonly pintar: (capas: string[], ver: boolean) => void,
+    /** A lo que se pidió le faltan pedazos. Si devuelve verdadero, no se muestra: va a venir otra hora */
+    private readonly alFaltar: (t: number) => boolean = () => false) {}
 
   /** Muestra eso apenas esté bajado. Mientras tanto sigue lo que estaba, y lo que ya no hace falta se corta. */
   mostrar(h: Hora, conservar: readonly string[] = []): void {
@@ -50,8 +52,9 @@ export class Pista {
   revisar(): boolean {
     let cambio = false;
     for (const q of this.cuadros.values()) if (!q.listo && this.mapa.getSource(q.fuente) && this.mapa.isSourceLoaded(q.fuente)) q.listo = cambio = true;
-    if (this.pedido && this.pedido.url !== this.aLaVista && this.cuadros.get(this.pedido.url)?.listo) {
-      this.aLaVista = this.pedido.url;
+    const q = this.pedido && this.cuadros.get(this.pedido.url);
+    if (q?.listo && !(q.registro.faltan && this.alFaltar(q.t)) && q.url !== this.aLaVista) {
+      this.aLaVista = q.url;
       this.repintar();
       cambio = true;
     }

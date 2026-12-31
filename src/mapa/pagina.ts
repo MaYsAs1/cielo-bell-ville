@@ -38,9 +38,11 @@ const icono = {
 };
 const dibujo = (que: keyof typeof icono) => html`<svg viewBox="0 0 24 24" aria-hidden="true">${icono[que]}</svg>`;
 
-interface Horas { id: string; v: number[]; /** Solo en los modelos */ corrida: Corrida | null; radar?: Radar; error: string | null; pidiendo: boolean; pedido: number }
+interface Horas { id: string; v: number[]; /** Solo en los modelos */ corrida: Corrida | null; radar?: Radar; error: string | null; pidiendo: boolean; pedido: number; /** Horas anunciadas a las que todavía les faltan pedazos */ flojas: Set<number> }
 /** Viento o isobaras que se están dibujando encima */
 interface Encima { capa: CapaModelo; t: number | null; error: string | null }
+/** Hasta cuántas horas publicadas para atrás se busca una completa */
+const ATRAS = 6;
 const PESTANAS: readonly (readonly [IdPestana, string])[] = [['satelite', 'Satélite'], ['modelos', 'Modelos'], ['radar', 'Radar'], ['encima', 'Encima']];
 const pestanaDe = (id: string | null): IdPestana => GRUPOS.find((g) => g.capas.some((c) => c.id === id))?.pestana ?? 'encima';
 /** Lo que se dibuja con las superposiciones: las mismas variables que las capas de viento y presión del ECMWF */
@@ -96,6 +98,7 @@ export class PaginaMapa {
       return this.app.cambio();
     }
     this.sinMapa = null;
+    this.lienzo.alFaltar = (t) => this.alFaltar(t);
     const m = this.lienzo.mapa;
     m.on('moveend', () => { const c = m.getCenter().wrap(); this.poner({ lat: c.lat, lon: c.lng, z: m.getZoom() }); });
     // Moverse a mano corta la animación: cada cuadro tendría que bajar la zona nueva
@@ -139,7 +142,15 @@ export class PaginaMapa {
   /** Lo más parecido a «ahora»: en lo observado, lo último; en un pronóstico, la hora más cercana */
   private get deAhora(): number | null {
     const v = this.horas?.v ?? [];
-    return (this.guia?.clase === 'modelo' ? masCercana(v, reloj.ahora()) ?? v[0] : v.at(-1)) ?? null;
+    return (this.guia?.clase === 'modelo' ? masCercana(v, reloj.ahora()) ?? v[0] : v.slice(-ATRAS).filter((t) => !this.horas!.flojas.has(t)).at(-1) ?? v.at(-1)) ?? null;
+  }
+  /** La fuente anunció esa hora sin tener todas las imágenes: si nadie la eligió, va la anterior */
+  private alFaltar(t: number): boolean {
+    const h = this.horas;
+    if (this.elegida !== null || !h || h.flojas.has(t) || t !== this.deAhora) return false;
+    h.flojas.add(t);
+    queueMicrotask(() => { if (this.horas === h && this.elegida === null) { this.ver(this.t); this.app.cambio(); } });
+    return true;
   }
   private get t(): number | null { return this.elegida ?? this.deAhora; }
   private url(t: number): string | null {
@@ -221,7 +232,7 @@ export class PaginaMapa {
   private aplicarCapa(): void {
     const c = this.guia;
     this.lienzo?.ponerCapa(this.capa);
-    if (this.horas?.id !== c?.id) this.horas = c && { id: c.id, v: [], corrida: null, error: null, pidiendo: false, pedido: 0 };
+    if (this.horas?.id !== c?.id) this.horas = c && { id: c.id, v: [], corrida: null, error: null, pidiendo: false, pedido: 0, flojas: new Set() };
     this.fallas = 0;
     if (!this.horas?.v.length) this.verEncima();
     this.verRayos();
@@ -246,6 +257,7 @@ export class PaginaMapa {
     const ahora = reloj.ahora();
     (c.clase === 'gibs' ? pedirHoras(c, ahora) : c.clase === 'radar' ? pedirRadar().then((r) => { h.radar = r; return r.horas.map((x) => x.t); }) : pedirCorrida(c.modelo, ahora).then((r) => { const v = horasDe(r, c.variable, ahora); h.corrida = r; return v; })).then((v) => {
       h.v = v;
+      h.flojas.clear(); // puede que ya estén
       h.error = null;
       h.pedido = reloj.ahora();
       if (this.horas !== h) return;
@@ -303,7 +315,7 @@ export class PaginaMapa {
     const h = this.horas, l = this.lienzo;
     if (!h || !l || h.v.length < 2) return;
     this.andando = true;
-    const desde = this.elegida, pasada = pasadaDe(h.v, this.guia!.clase === 'modelo' ? this.t : null), urls = pasada.map((t) => this.url(t));
+    const desde = this.elegida, pasada = pasadaDe(h.v.filter((t) => !h.flojas.has(t)), this.guia!.clase === 'modelo' ? this.t : null), urls = pasada.map((t) => this.url(t));
     // Lo que manda cuándo pasar al siguiente: la capa, o lo que haya encima si no hay capa
     const conRayos = this.e.sobre.has('rayos') && !this.app.ahorro, yaPaso = (t: number) => t <= reloj.ahora();
     const listo = (k: number) => (urls[k] ? l.cuadro(urls[k])?.listo : !l.trazo('flechas').esperando && !l.trazo('curvas').esperando) && !(conRayos && yaPaso(pasada[k]!) && this.app.historia.en(pasada[k]!, 5).cargando);
@@ -316,6 +328,8 @@ export class PaginaMapa {
       const tope = performance.now() + 9000;
       while (this.andando && !listo(k) && performance.now() < tope) await new Promise((s) => setTimeout(s, 60));
       if (!this.andando || this.lienzo !== l) return;
+      // Un cuadro con agujeros se confunde con cielo despejado: se saltea
+      if (urls[k] && l.cuadro(urls[k])?.registro.faltan) continue;
       this.elegida = t;
       this.ver(t, urls.filter((x) => x !== null));
       this.app.cambio();
@@ -414,10 +428,10 @@ export class PaginaMapa {
     }
     const r = v?.registro, real = v ? r?.real ?? v.t : null;
     const roto = v && r && !r.bien && r.mal > 0;
-    const partes = v && r && r.bien > 0 && r.mal > 0;
-    const falla = h.error && !h.v.length ? h.error : roto ? r.error ?? 'No llegó la imagen.' : partes ? 'Faltan partes de la imagen: no llegaron todas.' : h.error ? `No se pudo buscar una más nueva. ${h.error}` : null;
+    const partes = v && r && r.bien > 0 && (r.mal > 0 || r.faltan > 0);
+    const falla = h.error && !h.v.length ? h.error : roto ? r.error ?? 'No llegó la imagen.' : partes ? r.faltan ? 'Faltan partes: la fuente todavía no tiene la imagen completa. Donde falta, no se sabe qué hay.' : 'Faltan partes de la imagen: no llegaron todas.' : h.error ? `No se pudo buscar una más nueva. ${h.error}` : null;
     let nota: string | null = null;
-    if (v && r && !r.bien && !r.mal && r.vacias > 0) nota = 'La fuente no tiene imagen para esta zona a esta hora.';
+    if (v && r && !r.bien && !r.mal && r.vacias + r.faltan > 0) nota = 'La fuente no tiene imagen para esta zona a esta hora.';
     else if (v && real !== null && c.clase === 'gibs' && c.deDia && alturaSol(real, { lat: this.e.lat, lon: this.e.lon }) < 2) nota = 'A esa hora era de noche acá, y esta capa necesita sol. De noche sirven el infrarrojo y el color natural.';
     else if (c.id === 'uv' && real !== null && alturaSol(real, { lat: this.e.lat, lon: this.e.lon }) < 0) nota = 'A esa hora es de noche acá y el índice es 0. Corré la línea de tiempo hasta el mediodía.';
     else if (c.clase === 'radar' && v?.listo) nota = registro(COBERTURA).mal ? 'No llegó el mapa de cobertura: que no haya colores no quiere decir que no llueva.' : !hayAlgo(registro(COBERTURA), l!.vista) ? 'Ningún radar de esta red ve esta zona: no se sabe si llueve.' : 'Esta red no llega a Bell Ville. En gris, donde no hay radar.';
