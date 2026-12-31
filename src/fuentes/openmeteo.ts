@@ -9,7 +9,7 @@ const API = 'https://api.open-meteo.com/v1/forecast';
 export type Serie = (number | null)[];
 
 const HORARIAS = [
-  'temperature_2m', 'dew_point_2m', 'precipitation', 'precipitation_probability', 'wind_gusts_10m', 'wind_speed_10m', 'weather_code',
+  'temperature_2m', 'dew_point_2m', 'precipitation', 'precipitation_probability', 'wind_gusts_10m', 'wind_speed_10m', 'wind_direction_10m', 'weather_code', 'pressure_msl',
   'cape', 'lifted_index', 'convective_inhibition', 'freezing_level_height', 'cloud_cover', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high',
 ] as const;
 const DIARIAS = [
@@ -45,7 +45,7 @@ const serie = (o: Record<string, Serie>, k: string, n: number): Serie => {
 };
 
 export async function pedirPronostico(): Promise<Pronostico> {
-  const r = await pedirJSON<Bruto>(`${API}?${LUGAR}&current=${ACTUALES.join()}&hourly=${HORARIAS.join()}&daily=${DIARIAS.join()}&forecast_days=7&past_hours=1&forecast_hours=50`);
+  const r = await pedirJSON<Bruto>(`${API}?${LUGAR}&current=${ACTUALES.join()}&hourly=${HORARIAS.join()}&daily=${DIARIAS.join()}&forecast_days=7&past_hours=4&forecast_hours=50`);
   const horas = (r.hourly.time as number[]).map((t) => t * 1000);
   const dias = (r.daily.time as number[]).map((t) => t * 1000);
   return {

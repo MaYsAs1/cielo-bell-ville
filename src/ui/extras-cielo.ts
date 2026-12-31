@@ -41,7 +41,7 @@ export function aire(ex: Extras, ahora: number): TemplateResult {
 /* Sol, UV y luna */
 const PASO = 15 * MIN, PASOS = 97;
 /** Índice UV interpolado entre horas; null si falta alguna de las dos. */
-function uvEn(horas: readonly number[], uv: readonly (number | null)[], t: number): number | null {
+export function uvEn(horas: readonly number[], uv: readonly (number | null)[], t: number): number | null {
   const i = horas.findIndex((h) => h <= t && t < h + HORA);
   const a = uv[i], b = uv[i + 1];
   if (typeof a !== 'number') return null;
@@ -124,7 +124,7 @@ export function sol(ex: Extras, pronostico: Lectura<Pronostico>, ahora: number, 
   const l = luna(ahora);
   const pron = (x: number) => `${diaSemana(x)} ${fechaCorta(x)}`;
   const orden = [['llena', l.proximaLlena], ['nueva', l.proximaNueva]].sort((a, b) => (a[1] as number) - (b[1] as number)) as [string, number][];
-  return marco(ahora, html`<div class="cab"><h2>Sol, UV y luna</h2>
+  return marco(ahora, html`<div class="cab"><h2>El sol hoy</h2>
       <p class="bajada">${sale !== null && pone !== null ? `El sol sale a ${las(sale)} y se pone a ${las(pone)}: ${duracion(pone - sale)} de luz.` : `Falta la hora de salida y puesta del sol, que viene con el pronóstico. ${pronostico.error ?? ''}`}</p></div>
     ${d ? html`<p class="cuidado ${fr?.desde != null && ahora < fr.hasta! ? 'on' : ''}">${fraseUV(fr, frM, ahora)}</p>` : falta('índice UV', f)}
     <p class="elegida">${ex.momentoSol === null ? 'Ahora, ' : ''}${horaLocal(t)} <span>${leerSol(alturaSol(t, BELL_VILLE), d ? uvEn(d.horas, d.uv, t) : null)}</span></p>

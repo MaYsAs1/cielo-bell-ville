@@ -1,4 +1,4 @@
-/** Barra fija de abajo, panel para medir la distancia de un trueno y sección con las últimas mediciones. */
+/** Botones de abajo, panel para medir la distancia de un trueno y sección con las últimas mediciones. */
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { Trueno, comparar, distancia, kmHasta, margen, type Fase, type Medicion } from '../app/trueno';
 import { distanciaTexto, type EstadoAhora } from '../nucleo/estado';
@@ -150,28 +150,27 @@ function panel(t: Trueno, e: EstadoAhora, ahora: number): TemplateResult {
 /** Si el botón que tenía el foco desapareció, el foco va al de al lado y no al principio de la página */
 const alBoton = () => requestAnimationFrame(() => { if (document.activeElement === document.body) document.getElementById('tr-vi')?.focus({ preventScroll: true }); });
 
-function tira(t: Trueno, ms: number, e: EstadoAhora): TemplateResult {
+function tira(t: Trueno, ms: number, e: EstadoAhora, tormentas: string): TemplateResult {
   if (ms === 0) return html`<div class="tr-tira lista">
-    <p><b>Pasaron 30 minutos desde el último trueno que marcaste.</b> Con eso solo no alcanza para salir: mirá también <a href="#estado">los rayos de arriba</a>.${juntar(segunSatelite(e))}</p>
+    <p><b>Pasaron 30 minutos desde el último trueno que marcaste.</b> Con eso solo no alcanza para salir: mirá también <a href=${tormentas}>los rayos detectados</a>.${juntar(segunSatelite(e))}</p>
     <button type="button" @click=${() => { t.borrarCuenta(); alBoton(); }}>Cerrar</button></div>`;
   return html`<div class="tr-tira"><i class="tr-pasa" aria-hidden="true"><i data-tr="gastado" style=${`width:${gastado(ms)}`}></i></i>
     <p role="timer"><b data-tr="cuenta" .textContent=${relojito(ms)}></b> <i aria-hidden="true">Faltan</i> <span>para cumplir 30\u00a0minutos sin truenos</span></p>
     <button type="button" aria-label=${t.porBorrar ? 'Confirmar: borrar la cuenta de 30 minutos' : 'Borrar la cuenta de 30 minutos'} @click=${() => { t.pedirBorrar(); alBoton(); }}>${t.porBorrar ? '¿Seguro?' : 'Borrar'}</button></div>`;
 }
 
-/** Barra fija: el aviso del SMN, los dos botones de trueno y, si corre, la cuenta de 30 minutos. */
-export function barra(t: Trueno, e: EstadoAhora, ahora: number): TemplateResult {
+/** Lo que va pegado abajo: en Tormentas, los dos botones de trueno; en todas, la cuenta de 30 minutos si está corriendo. */
+export function pie(t: Trueno, e: EstadoAhora, ahora: number, botones: boolean, tormentas: string): TemplateResult {
   const vi = alTocar((s) => t.vi(s)), oi = alTocar((s) => t.oi(s));
   const ms = t.restante();
   return html`<div class="pie">
     <p class="oculto" role="status">${t.anuncio}</p>
     ${t.fase ? panel(t, e, ahora) : nothing}
-    ${ms !== null ? tira(t, ms, e) : nothing}
-    <div class="barra">
-      <p>No reemplaza las alertas oficiales del SMN. <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">smn.gob.ar</a></p>
+    ${ms !== null ? tira(t, ms, e, tormentas) : nothing}
+    ${botones ? html`<div class="barra">
       <button type="button" id="tr-vi" class="vi" @pointerdown=${vi} @pointerup=${vi} @pointercancel=${vi} @keydown=${vi} @click=${vi}>${t.midiendo ? 'Vi otro relámpago' : 'Vi un relámpago'}</button>
       <button type="button" @pointerdown=${oi} @pointerup=${oi} @pointercancel=${oi} @keydown=${oi} @click=${oi}>${t.midiendo ? 'Oí el trueno' : ms ? 'Oí otro trueno' : 'Oí un trueno'}</button>
-    </div>
+    </div>` : nothing}
   </div>`;
 }
 
@@ -179,7 +178,7 @@ export function seccionTrueno(t: Trueno, ahora: number): TemplateResult {
   const ms = t.restante();
   const pista = comparar(t.mediciones);
   return html`<h2>¿A qué distancia cayó?</h2>
-    <p class="bajada">Tocá «Vi un relámpago» apenas lo veas y «Oí el trueno» cuando lo escuches: los botones están siempre abajo. Cada 3\u00a0segundos son cerca de 1\u00a0km.</p>
+    <p class="bajada">Tocá «Vi un relámpago» apenas lo veas y «Oí el trueno» cuando lo escuches: los botones están abajo, a mano. Cada 3\u00a0segundos son cerca de 1\u00a0km.</p>
     ${ms === null ? nothing : html`<p class="tr-estado">${ms
       ? html`Último trueno marcado a ${lasHoras(t.ultimo!, ahora)}. Faltan <b data-tr="cuenta" .textContent=${relojito(ms)}></b> para cumplir 30 minutos.`
       : html`Pasaron 30 minutos desde el último trueno que marcaste, a ${lasHoras(t.ultimo!, ahora)}.`}</p>`}

@@ -17,7 +17,7 @@
 .av-op input[role=switch]::after, .av-op input[role=switch]:checked::after { content: ""; position: absolute; left: 4px; top: 4px; width: 20px; height: 20px; margin: 0; border: 0; transform: none; background: var(--tinta) }
 .av-op input[role=switch]:checked::after { left: 30px; background: var(--hondo) }
 .av-ops { margin-top: 8px }
-@media (min-width: 900px) { .cartel p { padding-left: var(--borde) } }
+@media (min-width: 1080px) { .cartel p { padding-left: var(--borde) } }
 /* Letra grande o pantalla muy angosta: el botón abajo, siempre a la vista */
 @media (max-width: 19em) { .cartel > div { flex-direction: column } .cartel button { min-height: 48px; border-left: 0; border-top: 1.5px solid currentColor } }
 /* Con poco alto, mientras se mide un trueno queda solo el título, en un renglón; al cerrar el panel vuelve entero */

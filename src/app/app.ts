@@ -48,7 +48,7 @@ export class App {
     this.extras = new Extras(cambio);
     this.historia = new Historia(cambio, () => this.rayos.v?.ventanas ?? []);
     this.pronostico = new Fuente<Pronostico>({
-      clave: 'pronostico', cada: CADA, hora: (p) => p.pedido,
+      clave: 'pronostico-2', cada: CADA, hora: (p) => p.pedido,
       pedir: async (listo) => listo(await pedirPronostico()),
     }, cambio);
     this.rayos = new Fuente<DatosRayos>({

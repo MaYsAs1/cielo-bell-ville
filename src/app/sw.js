@@ -44,7 +44,8 @@ self.addEventListener('fetch', (e) => {
   // Otras páginas y /api/: directo a la red, sin guardar nada
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith(`${BASE}api/`)) return;
   if (e.request.mode === 'navigate') {
-    if (u.pathname === BASE || u.pathname === `${BASE}index.html`) e.respondWith(abrirPagina(e.request));
+    // Todas las secciones son la misma página: sin conexión, cualquiera abre con la copia
+    if (u.pathname.startsWith(BASE) && !/\.(?!html$)[a-z0-9]+$/i.test(u.pathname)) e.respondWith(abrirPagina(e.request));
     return;
   }
   if (!ARCHIVOS.includes(u.pathname)) return;
@@ -56,6 +57,8 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil((async () => {
     const [c] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    await (c ? c.focus() : self.clients.openWindow(BASE));
+    if (!c) return void (await self.clients.openWindow(`${BASE}tormentas/`));
+    c.postMessage('tormentas');
+    await c.focus();
   })());
 });

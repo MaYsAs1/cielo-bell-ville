@@ -1,14 +1,11 @@
 .oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 
 /* Barra fija. El renglón de abajo es `.barra` (estilos.css): el corte mide su alto, así que la cuenta va afuera */
-.pie { position: sticky; bottom: 0; z-index: 11; background: var(--barra-f); color: var(--barra-t) }
+.pie { z-index: 11; background: var(--barra-f); color: var(--barra-t) }
 .pie button { cursor: pointer; border: 0; border-radius: 0; background: none; color: inherit; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none }
-.pie .barra { position: static; min-height: calc(max(64px, var(--barra)) + env(safe-area-inset-bottom)) }
-.pie .barra p { position: relative; flex: 1; padding: 6px 8px 6px 14px; font-size: 0.8125rem; line-height: 1.28 }
-.pie .barra { flex-wrap: wrap }
-.pie .barra p { flex: 1 1 9em }
-.pie .barra button { flex: 0 0 auto; width: 5.125em; min-height: 56px; padding: 0 8px; font-size: 1rem; line-height: 1.15; font-weight: 660; border-left: 1.5px solid var(--barra-l) }
-.pie .barra .vi { width: 6.5em; background: var(--barra-t); color: var(--barra-f); border: 0 }
+.pie .barra { position: static; display: flex; min-height: 58px; padding: 0 }
+.pie .barra button { flex: 1 1 0; min-height: 58px; padding: 0 8px; font-size: 1.0625rem; line-height: 1.15; font-weight: 660; border-left: 1.5px solid var(--barra-l) }
+.pie .barra .vi { background: var(--barra-t); color: var(--barra-f); border: 0 }
 .pie :focus-visible { outline-color: var(--barra-t); outline-offset: -5px }
 .pie .vi:focus-visible { outline-color: var(--barra-f) }
 .pie button:active { opacity: .7 }
@@ -68,14 +65,10 @@
 
 @media (max-width: 15em) { .tr-lista li { grid-template-columns: repeat(3, auto); justify-content: space-between } .tr-lista .tr-pista { display: none } }
 @media (max-width: 19em) {
-  .pie .barra p { flex-basis: 100% }
   .pie .barra button, .pie .barra .vi { flex: 1 }
   .pie .barra button:last-child { border-top: 1.5px solid var(--barra-l) }
 }
-@media (min-width: 900px) {
-  .pie .barra { min-height: 56px }
-  .pie .barra p { font-size: 0.9375rem; padding-left: var(--borde) }
-  .pie .barra button, .pie .barra .vi { width: auto; padding: 0 26px }
+@media (min-width: 1080px) {
   .tr-tira p { padding-left: var(--borde); font-size: 0.9688rem }
   .tr-tira [role=timer] span { max-width: none }
   .tr-tira button { min-width: 120px }

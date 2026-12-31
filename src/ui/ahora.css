@@ -1,0 +1,62 @@
+.tope { display: flex; justify-content: space-between; gap: 12px; font-size: 0.9375rem }
+.cielo-ahora { position: relative; background: var(--cielo); --km: 19px; color: var(--c-tinta); padding: calc(12px + env(safe-area-inset-top)) 0 0; --tinta-c: var(--c-tinta) }
+.cielo-ahora > :not(.arco-m) { margin-left: 18px; margin-right: 18px }
+.cielo-ahora .tope { color: var(--c-tinta2) }
+.cielo-ahora .tope strong { color: var(--c-tinta); font-weight: 640 }
+.cielo-ahora h1 { margin-top: 20px; font-size: 1.75rem; line-height: 1.08; font-weight: 620; font-stretch: 92%; letter-spacing: -.01em; text-wrap: balance }
+.grande { display: flex; align-items: flex-end; font-size: min(7.25rem, 29vw); line-height: .84; font-weight: 580; font-stretch: 78%; letter-spacing: -.035em; margin-top: 12px }
+.grande .v { padding-bottom: 12px }
+.grande > small { align-self: flex-start; margin: 4px 0 0 8px; font-size: 2rem; line-height: 1; font-weight: 500; letter-spacing: 0 }
+.grande > span:last-child { margin: 0 0 12px auto; font-size: 0.9375rem; line-height: 1.25; font-weight: 450; font-stretch: 100%; letter-spacing: 0; color: var(--c-tinta2); text-align: right }
+.grande > span b { font-size: 1.375rem; font-weight: 600; color: var(--c-tinta) }
+.cielo-ahora .sin { margin-top: 8px; font-size: 1.0625rem; line-height: 1.38 }
+.arco-m { margin-top: 10px; min-height: 136px }
+.arco { display: block; color: var(--c-tinta) }
+.arco text { font-size: 14px; font-weight: 620; fill: var(--tinta); font-variant-numeric: tabular-nums }
+.arco .q { font-weight: 440; fill: var(--tinta2) }
+.urgente { margin-top: 12px; padding: 11px 12px 12px; background: var(--riesgo); color: var(--riesgo-t); font-size: 1.0625rem; line-height: 1.36 }
+.urgente .sello { background: var(--riesgo-t); color: var(--riesgo); box-shadow: none }
+.urgente b { font-weight: 680 }
+.ir { display: inline-flex; align-items: center; min-height: 44px; font-weight: 640; text-underline-offset: 4px }
+
+.suelo-ahora { background: linear-gradient(var(--suelo), var(--suelo-b)); padding: 0 18px 20px }
+.suelo-ahora .falta { margin-top: 0 }
+.lecturas { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px }
+.lecturas > div { padding: 11px 0 13px; border-top: 1px solid var(--linea); min-width: 0 }
+.lecturas > div:nth-child(-n+2) { border-top: 0 }
+.lecturas dt { font-size: 0.875rem; line-height: 1.2; color: var(--tinta2) }
+.lecturas dd { font-size: 1.5rem; line-height: 1.25; font-weight: 620; font-stretch: 92% }
+.lecturas .det { margin-top: 5px; font-size: 0.875rem; line-height: 1.3; font-weight: 450; font-stretch: 100%; color: var(--tinta2) }
+.lecturas .fl { width: 21px; height: 21px; margin-right: 6px; vertical-align: -2px }
+.lecturas.pasado dd { font-size: 1.1875rem; color: var(--tinta2) }
+.de-antes { padding: 4px 0 6px; font-size: 1.125rem }
+.renglon { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 20px; padding: 13px 0 4px; border-top: 1px solid var(--linea); font-size: 1rem; line-height: 1.4 }
+.renglon p { flex: 1 1 17em; max-width: 72ch }
+.renglon b { font-weight: 640 }
+.renglon + .pro { margin-top: 6px } .suelo-ahora .pro + .pro { margin-top: 3px }
+
+/* Lo que va debajo del suelo, en todas las secciones */
+.tierra { padding: 28px 18px 26px; background: linear-gradient(var(--suelo-b), var(--hondo) 420px) }
+.tira { display: block; margin-top: 12px; overflow: visible }
+.tira text { font-size: 14px; fill: var(--tinta); font-variant-numeric: tabular-nums }
+.tira .h { font-size: 13px; fill: var(--tinta2) } .tira .ya { fill: var(--tinta); font-weight: 700 }
+.tira .n { font-size: 13px; fill: var(--tinta2) }
+.tira .v { font-weight: 600; paint-order: stroke; stroke: var(--hondo); stroke-width: 3px; stroke-linejoin: round }
+.tira .s { font-size: 12.5px; fill: var(--tinta2) }
+.mas-links { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 6px }
+.mas-links a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-underline-offset: 4px }
+
+@media (min-width: 700px) {
+  .lecturas { grid-template-columns: repeat(3, 1fr) } .lecturas > div:nth-child(3) { border-top: 0 }
+}
+@media (max-width: 17em) { .lecturas { grid-template-columns: 1fr } .lecturas > div:nth-child(2) { border-top: 1px solid var(--linea) } .grande { flex-wrap: wrap } }
+@media (min-width: 1080px) {
+  .cielo-ahora { --km: 26px }
+  .cielo-ahora > :not(.arco-m) { margin-left: 36px; margin-right: 36px }
+  .cielo-ahora h1 { margin-top: 34px; font-size: 2.5rem }
+  .grande { font-size: 11rem; justify-content: flex-start }
+  .grande > small { font-size: 3rem } .grande > span:last-child { margin: 0 0 22px 44px; text-align: left; font-size: 1.125rem } .grande > span b { font-size: 2rem }
+  .urgente { padding: 14px 20px; font-size: 1.1875rem }
+  .suelo-ahora { padding: 0 36px 22px } .tierra { padding: 34px 36px 40px }
+  .lecturas { grid-template-columns: repeat(6, auto); justify-content: space-between; column-gap: 26px } .lecturas > div { border-top: 0; max-width: 11.5rem; padding-bottom: 18px } .lecturas dd { font-size: 1.75rem }
+}

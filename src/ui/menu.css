@@ -1,0 +1,44 @@
+/* Los mismos colores de la parte de abajo de la página */
+:root { --menu-f: var(--hondo); --menu-t: var(--tinta); --menu-t2: var(--tinta2) }
+/* Barra de abajo en el celular. En el código va antes que la página, para el teclado y los lectores de pantalla */
+#app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh }
+#app > main { flex: 1 0 auto; min-width: 0 }
+#app > main:focus { outline: 0 }
+.menu { order: 9; position: sticky; bottom: 0; z-index: 12; padding-bottom: env(safe-area-inset-bottom); background: var(--menu-f); color: var(--menu-t); border-top: 1.5px solid var(--menu-t) }
+.menu ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) }
+.menu a { color: inherit }
+.menu li a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 6px 2px 5px; font-size: 0.75rem; line-height: 1.15; font-weight: 520; text-decoration: none; color: var(--menu-t2); -webkit-tap-highlight-color: transparent }
+.menu li svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: square; stroke-linejoin: miter }
+.menu [aria-current] { color: var(--menu-t); font-weight: 680 }
+.menu [aria-current]::before { content: ""; position: absolute; left: 0; right: 0; top: -1.5px; height: 5px; background: var(--menu-t) }
+.menu [aria-current] svg { stroke-width: 2.1 }
+.menu .hay { position: absolute; top: 9px; left: calc(50% + 12px); width: 9px; height: 9px; border-radius: 50%; background: var(--rayo); box-shadow: 0 0 0 2px var(--menu-f) }
+.menu .smn { order: -1; padding: 5px 10px 4px; font-size: 0.7812rem; line-height: 1.25; text-align: center; color: var(--menu-t2); border-bottom: 1px solid var(--linea) }
+.menu .smn a { font-weight: 640; color: var(--menu-t) }
+.menu .marca { display: none }
+.menu { display: flex; flex-direction: column }
+.menu :focus-visible { outline-offset: -4px }
+
+/* Encima de la barra: la cuenta del trueno y sus botones */
+.pie { order: 8; position: sticky; bottom: var(--menu, 82px) }
+
+@media (max-width: 19em) { .menu li a { font-size: 0.6875rem; overflow-wrap: anywhere } }
+@media (max-height: 420px) and (max-width: 1079px) { .menu .smn { display: none } .menu li a { flex-direction: row; gap: 6px; min-height: 44px } }
+
+@media (min-width: 1080px) {
+  #app { display: grid; grid-template-columns: 188px minmax(0, 1fr); grid-template-rows: auto 1fr auto }
+  #app > .cartel, #app > main, #app > .pie { grid-column: 2; min-width: 0 }
+  .menu { order: 0; grid-column: 1; grid-row: 1 / span 3; align-self: start; top: 0; bottom: auto; height: 100vh; height: 100dvh; padding: 0; border: 0; border-right: 1.5px solid var(--menu-t) }
+  .menu .marca { display: block; padding: 14px 16px 22px; font-size: 0.875rem; line-height: 1.3; color: var(--menu-t2) }
+  .menu .marca b { display: block; font-size: 1.125rem; font-weight: 660; font-stretch: 90%; color: var(--menu-t) }
+  .menu ul { display: block }
+  .menu li a { flex-direction: row; justify-content: flex-start; gap: 13px; min-height: 54px; padding: 0 16px 0 20px; font-size: 1.0625rem }
+  .menu li a:hover { color: var(--menu-t) }
+  .menu li svg { width: 25px; height: 25px }
+  .menu [aria-current]::before { left: 0; right: auto; top: 0; bottom: 0; width: 6px; height: auto }
+  .menu .hay { left: 38px; top: 14px }
+  .menu .smn { order: 0; margin-top: auto; padding: 14px 16px 16px; border: 0; border-top: 1px solid var(--linea); text-align: left; font-size: 0.875rem; line-height: 1.35 }
+  .menu .smn a { display: block; margin-top: 2px }
+  .pie { bottom: 0 }
+}
+@media (forced-colors: active) { .menu [aria-current]::before { background: Highlight } .menu .hay { forced-color-adjust: none } }

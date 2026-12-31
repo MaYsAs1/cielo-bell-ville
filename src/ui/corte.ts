@@ -101,14 +101,15 @@ let firma = '';
 export function dibujarCorte(app: App, c: Corte | null, tSuelo: number | null, col: Colores): void {
   const cielo = document.getElementById('cielo')!;
   const cv = document.getElementById('corte') as HTMLCanvasElement;
-  const cab = document.getElementById('estado')!, suelo = document.getElementById('suelo')!, barra = document.querySelector<HTMLElement>('.barra')!;
+  const cab = document.getElementById('estado')!, suelo = document.getElementById('suelo')!;
+  const barras = parseFloat(document.documentElement.style.getPropertyValue('--pie')) || 0;
   const pantalla = document.getElementById('svh')!.offsetHeight;
   const W = cielo.clientWidth, ancho = W >= 900;
   const alto = techo(c);
   const etis = [...document.querySelectorAll<HTMLElement>('#etiquetas .izq')];
   // Las etiquetas del tope y de la tropopausa necesitan aire por encima de su línea
   const aire = c?.perfil.length ? (c.tope?.tipo === 'nube' ? 58 : 32) : 12;
-  const libreAlto = pantalla - barra.offsetHeight - suelo.offsetHeight - cab.offsetHeight - aire;
+  const libreAlto = pantalla - barras - suelo.offsetHeight - cab.offsetHeight - aire;
   const km = Math.round(lim(libreAlto / alto, ancho ? 22 : 18.5, 46) * 10) / 10;
   document.documentElement.style.setProperty('--km', `${km}px`);
   document.querySelector<HTMLElement>('.corte-alto')!.style.height = `${Math.round(km * alto + aire)}px`;

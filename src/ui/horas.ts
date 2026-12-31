@@ -162,6 +162,15 @@ export function proximasHoras(app: App, ahora: number, ancho: number): TemplateR
     </table></div></details>`;
 }
 
+/** Lo que falta de hoy, hora por hora: la lluvia o las ráfagas que ya pasaron no son pronóstico. null si no alcanzan los datos. */
+export function restoDeHoy(p: Pronostico, ahora: number): { codigo: number | null; prob: number | null; mm: number | null; rafaga: number | null } | null {
+  const hoy = claveDia(ahora), ix = p.horas.flatMap((t, i) => (t + HORA > ahora && claveDia(t) === hoy ? [i] : []));
+  if (!ix.length) return null;
+  const de = (k: 'weather_code' | 'precipitation_probability' | 'precipitation' | 'wind_gusts_10m') => ix.map((i) => p.h[k][i]).filter((v): v is number => typeof v === 'number');
+  const max = (xs: number[]) => (xs.length ? Math.max(...xs) : null), mm = de('precipitation');
+  return { codigo: max(de('weather_code')), prob: max(de('precipitation_probability')), mm: mm.length ? mm.reduce((a, b) => a + b, 0) : null, rafaga: max(de('wind_gusts_10m')) };
+}
+
 export function sieteDias(app: App, e: EstadoAhora, ahora: number): TemplateResult {
   const p = app.pronostico.v;
   if (!p) return html`<div class="cab"><h2>Siete días</h2></div><div class=${app.pronostico.error ? '' : 'reserva'}>${falta('pronóstico diario', app.pronostico)}</div>`;
@@ -174,8 +183,9 @@ export function sieteDias(app: App, e: EstadoAhora, ahora: number): TemplateResu
   return html`<div class="cab"><h2>Siete días</h2></div>
     <ul class="dias"><li class="tit" aria-hidden="true"><span>Día</span><span>Mín. y máx., °C</span><span>Lluvia</span><span>Ráfagas, km/h</span></li>
     ${dias.map(({ t, i }) => {
-      const m = min[i], M = max[i], mm = p.d.precipitation_sum[i], pr = p.d.precipitation_probability_max[i], r = p.d.wind_gusts_10m_max[i];
-      return html`<li><span class="d"><b>${claveDia(t) === hoy ? 'Hoy' : mayuscula(diaSemana(t))}</b><small>${nombreTiempo(p.d.weather_code[i])}</small></span>
+      const resto = claveDia(t) === hoy ? restoDeHoy(p, ahora) : null;
+      const m = min[i], M = max[i], mm = resto ? resto.mm : p.d.precipitation_sum[i], pr = resto ? resto.prob : p.d.precipitation_probability_max[i], r = resto ? resto.rafaga : p.d.wind_gusts_10m_max[i];
+      return html`<li><span class="d"><b>${claveDia(t) === hoy ? 'Hoy' : mayuscula(diaSemana(t))}</b><small>${nombreTiempo(resto ? resto.codigo : p.d.weather_code[i])}</small></span>
         ${typeof m === 'number' && typeof M === 'number'
           ? html`<span class="cota" aria-label=${`mínima ${num(m)}, máxima ${num(M)} grados`}><i style=${`left:${q(m)}%;right:${100 - q(M)}%`}></i><span class="mi" style=${`right:${100 - q(m)}%`}>${num(m)}</span><span class="ma" style=${`left:${q(M)}%`}>${num(M)}</span></span>`
           : html`<span class="cota">sin dato</span>`}
@@ -183,6 +193,6 @@ export function sieteDias(app: App, e: EstadoAhora, ahora: number): TemplateResu
         <span class="n">${typeof r === 'number' ? num(r) : 's/d'}</span></li>`;
     })}</ul>
     ${e.km30 !== null && e.km30 < 60 ? html`<p class="nota"><b>${e.cercano && e.cercano.km < 60 ? 'Ahora hay rayos medidos cerca' : 'Hubo rayos medidos cerca en la última media hora'}.</b> Lo de hoy es un cálculo y puede no mostrar esta tormenta, o quedarse corto con la lluvia: vale más lo que se ve arriba.</p>` : nothing}
-    <p class="nota">Después del cuarto día tomalo como tendencia.</p>
+    <p class="nota">En la fila de hoy, el cielo, la lluvia y las ráfagas son de acá a la medianoche; la mínima y la máxima, del día entero. Después del cuarto día tomalo como tendencia.</p>
     ${procedencia({ tipo: 'mod', por: 'por Open-Meteo', hora: p.pedido, ahora, lectura: app.pronostico, horaTexto: `pedido a ${lasHoras(p.pedido, ahora)}` })}`;
 }

@@ -1,8 +1,13 @@
-/** Al terminar el build arma dist/sw.js: la lista de archivos de la página y una versión que cambia si cambia cualquiera de ellos. */
+/**
+ * Al terminar el build deja un index.html en la dirección de cada sección, y en 404.html para las que no existen: así abren
+ * bien desde un enlace en un servidor que solo sirve archivos, como GitHub Pages.
+ * También arma dist/sw.js: la lista de archivos de la página y una versión que cambia si cambia cualquiera de ellos.
+ */
 import { createHash } from 'node:crypto';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import type { Plugin } from 'vite';
+import { RUTAS } from '../src/app/rutas.ts';
 
 /** Lo que hace falta para abrir la página sin conexión. El resto de public/ (los íconos) se pide a la red. */
 const ADENTRO = /^(index\.html|assets\/.+(?<!\.map)|fuentes-letra\/.+|geo\/.+|clima-normal\.json|favicon\.svg|manifest\.webmanifest)$/;
@@ -17,6 +22,13 @@ export function cascara(): Plugin {
       const todos = (await readdir(dist, { recursive: true, withFileTypes: true }))
         .filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).slice(dist.length + 1).split(sep).join('/'))
         .filter((f) => ADENTRO.test(f)).sort();
+      const pagina = await readFile(join(dist, 'index.html'), 'utf8');
+      for (const r of RUTAS) {
+        if (!r.camino) continue;
+        await mkdir(join(dist, r.camino), { recursive: true });
+        await writeFile(join(dist, r.camino, 'index.html'), pagina.replace(/<title>.*?<\/title>/, `<title>${r.titulo} · Cielo Bell Ville</title>`));
+      }
+      await writeFile(join(dist, '404.html'), pagina);
       const plantilla = await readFile(new URL('../src/app/sw.js', import.meta.url), 'utf8');
       const h = createHash('sha256').update(plantilla);
       for (const f of todos) h.update(f).update(await readFile(join(dist, f)));

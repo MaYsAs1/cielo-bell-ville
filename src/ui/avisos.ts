@@ -15,10 +15,10 @@ export function cartel(a: Avisos, ahora: number): TemplateResult {
   const cerrar = () => {
     a.cerrar();
     // El botón desaparece: sin esto, el teclado y el lector vuelven al principio de la página
-    requestAnimationFrame(() => document.getElementById('estado')?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => document.getElementById('pagina')?.focus({ preventScroll: true }));
   };
   return html`<div class="cartel" role="alert">${v.length ? html`<div>
-      <div class="txt">${v.map((q) => html`<p><b>${viejo(q) ? `Aviso de ${lasHoras(q.hora!, ahora)}: ${minuscula(juntar(q.titulo))}` : juntar(q.titulo)}</b> <span>${juntar(q.texto)}${viejo(q) ? ' Lo de ahora está abajo de este cartel.' : ''}</span></p>`)}</div>
+      <div class="txt">${v.map((q) => html`<p><b>${viejo(q) ? `Aviso de ${lasHoras(q.hora!, ahora)}: ${minuscula(juntar(q.titulo))}` : juntar(q.titulo)}</b> <span>${juntar(q.texto)}${viejo(q) ? ' Lo de ahora está en Tormentas.' : ''}</span></p>`)}</div>
       <button type="button" @click=${cerrar}>Entendido</button></div>` : nothing}</div>`;
 }
 

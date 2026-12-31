@@ -45,7 +45,7 @@
 .ex .luna svg { flex: none }
 .ex .luna p { margin-top: 4px; font-size: 0.9375rem; color: var(--tinta2) }
 
-@media (min-width: 900px) {
+@media (min-width: 1080px) {
   .ex .lect { grid-template-columns: 1fr 1fr }
   .ex .acuerdos p { font-size: 1rem } .ex .acuerdos p:first-child { font-size: 1.0625rem }
 }

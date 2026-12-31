@@ -9,6 +9,7 @@
   "assets": {
     "directory": "dist",
     "binding": "ASSETS",
+    "not_found_handling": "404-page",
     // Los archivos se sirven directo, sin gastar ejecuciones del Worker
     "run_worker_first": ["/api/*"]
   },
