@@ -6,10 +6,12 @@ import baseJSON from '../geo/base.json';
 import pueblosJSON from '../geo/pueblos.json';
 import regionJSON from '../geo/regional.json';
 import { BELL_VILLE, destino, type Punto } from '../nucleo/geo';
-import { FONDOS, type Capa, type IdFondo, type IdSobre } from './catalogo';
+import { FONDOS, capaDe, type Capa, type IdFondo, type IdSobre } from './catalogo';
 import { Z_MAX, Z_MIN } from './estado';
-import { urlFocos, urlGibs } from './gibs';
-import { olvidar, pieza, protocolo, registro, type Registro } from './mosaicos';
+import { urlFocos } from './gibs';
+import { piezaModelo, protocoloModelo, seguirVista } from './modelos';
+import { olvidar, pieza, protocolo, registro, type Caja } from './mosaicos';
+import { DE_PISTA, Pista, type Cuadro, type Hora } from './pista';
 
 type Linea = [number, number][];
 const BASE = baseJSON as unknown as Record<'rios' | 'lagos' | 'provincias' | 'paises' | 'costa' | 'rutas', Linea[]>;
@@ -18,6 +20,7 @@ const PUEBLOS = pueblosJSON as unknown as [string, number, number, number, numbe
 
 ml.setWorkerUrl(new URL(rutaWorker, location.href).href);
 ml.addProtocol('pieza', protocolo);
+ml.addProtocol('modelo', protocoloModelo);
 
 /** MapLibre dibuja las letras con las de la página: familia y grosor */
 const LETRA = ['Archivo', 'SemiBold'], LETRA_FINA = ['Archivo', 'Medium'];
@@ -36,22 +39,23 @@ const TINTAS = {
 const PISOS = ['piso-principal', 'piso-lineas', 'piso-datos', 'piso-rayos', 'piso-letras'] as const;
 type Piso = (typeof PISOS)[number];
 
-export interface Cuadro { fuente: string; t: number; listo: boolean; registro: Registro }
+export type Trazo = 'flechas' | 'curvas';
 
 export class Lienzo {
   readonly mapa: ml.Map;
   private fondo: IdFondo;
   private capa: Capa | null = null;
   private opacidad = 1;
-  private cuadros = new Map<number, Cuadro>();
-  /** El cuadro que se ve */
-  private a_la_vista: number | null = null;
-  private pedido: number | null = null;
-  private serie = 0;
+  private readonly principal: Pista;
+  /** Viento e isobaras: líneas que van encima de la capa principal */
+  private readonly trazos: Record<Trazo, Pista>;
+  private temas: Record<Trazo, string | null> = { flechas: null, curvas: null };
+  private ultimaFlecha: Hora | null = null;
   private sobre: ReadonlySet<IdSobre> = new Set();
   private listo = false;
   private pendientes: (() => void)[] = [];
   private dia: number | null = null;
+  private factorCurvas = 1;
 
   constructor(caja: HTMLElement, o: { lat: number; lon: number; z: number; fondo: IdFondo }, private readonly avisar: () => void) {
     this.fondo = o.fondo;
@@ -81,6 +85,11 @@ export class Lienzo {
         layers: [{ id: 'suelo', type: 'background' }, ...PISOS.map((id) => ({ id, type: 'background' as const, layout: { visibility: 'none' as const } }))],
       },
     });
+    const m = this.mapa;
+    seguirVista(() => { const b = m.getBounds(); return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]; });
+    this.principal = new Pista(m, (f, url) => this.armarPrincipal(f, url), ([c], ver) => m.setPaintProperty(c!, 'raster-opacity', ver ? this.opacidad : 0));
+    const pintarLineas = (capas: string[], ver: boolean) => { for (const c of capas) m.setPaintProperty(c, m.getLayer(c)!.type === 'line' ? 'line-opacity' : 'text-opacity', ver ? 1 : 0); };
+    this.trazos = { flechas: new Pista(m, (f, url) => this.armarFlechas(f, url), pintarLineas), curvas: new Pista(m, (f, url) => this.armarCurvas(f, url), pintarLineas) };
     this.mapa.touchZoomRotate.disableRotation();
     this.mapa.keyboard.disableRotation();
     this.mapa.once('style.load', () => {
@@ -90,8 +99,9 @@ export class Lienzo {
     });
     // Cada imagen que falla ya quedó anotada en su registro
     this.mapa.on('error', () => {});
-    this.mapa.on('sourcedata', (e) => { if (e.sourceId?.startsWith('cuadro-')) this.revisar(); });
-    this.mapa.on('idle', () => this.revisar());
+    this.mapa.on('sourcedata', (e) => { if (e.sourceId?.startsWith(DE_PISTA)) this.revisar(); });
+    this.mapa.on('idle', () => { this.revisar(); if (this.capa?.nada) this.avisar(); });
+    this.mapa.on('zoomend', () => { if (this.ultimaFlecha) this.trazar('flechas', this.temas.flechas, this.ultimaFlecha); });
   }
 
   private cuando(f: () => void): void { if (this.listo) f(); else this.pendientes.push(f); }
@@ -158,9 +168,11 @@ export class Lienzo {
   /** true si no llegó ninguna imagen del IGN y varias fallaron */
   get sinFondo(): boolean { const r = registro('ign'); return !r.bien && r.mal > 1; }
 
-  /** Lo propio se lee distinto sobre un satélite, casi siempre oscuro, que sobre el fondo claro */
+  /** Lo propio se lee distinto sobre un satélite, casi siempre oscuro, que sobre un mapa de colores */
+  private get tinta() { return TINTAS[this.capa?.clase === 'gibs' ? 'oscuro' : this.capa?.llena ? 'claro' : this.fondo]; }
+
   private tintas(): void {
-    const m = this.mapa, t = TINTAS[this.capa?.clase === 'gibs' ? 'oscuro' : this.fondo], tapado = this.capa !== null || this.sinFondo;
+    const m = this.mapa, t = this.tinta, tapado = this.capa !== null || this.sinFondo;
     for (const l of ['l-ruta', 'l-provincia', 'l-pais', 'l-costa']) m.setPaintProperty(l, 'line-color', t.linea);
     m.setPaintProperty('l-agua', 'line-color', t.agua);
     m.setPaintProperty('c-halo', 'line-color', t.halo);
@@ -173,85 +185,97 @@ export class Lienzo {
     ver(['l-ruta', 'l-agua', 'l-provincia', 'l-pais', 'l-costa'], tapado);
     ver(['n-punto', 'n-texto'], tapado && this.sobre.has('ciudades'));
     ver(['c-halo', 'c-linea', 'c-texto'], this.sobre.has('circulos'));
+    for (const l of m.getStyle().layers) if (l.type === 'line' && l.id.startsWith(DE_PISTA)) m.setPaintProperty(l.id, 'line-color', l.id.endsWith('halo') ? t.halo : t.letra);
+      else if (l.type === 'symbol' && l.id.startsWith(DE_PISTA)) { m.setPaintProperty(l.id, 'text-color', t.letra); m.setPaintProperty(l.id, 'text-halo-color', t.halo); }
   }
 
   /* ---------------- Capa principal ---------------- */
 
   /** Cambia de capa: la anterior se saca en el momento, para que nunca quede con la leyenda de la otra. */
-  ponerCapa(c: Capa | null, opacidad = 1): void {
+  ponerCapa(c: Capa | null): void {
     this.cuando(() => {
-      this.opacidad = opacidad;
-      if (c?.id === this.capa?.id) return this.pintarCuadros();
-      for (const t of [...this.cuadros.keys()]) this.sacar(t);
+      if (c?.id === this.capa?.id) return;
+      this.principal.vaciar();
       this.capa = c;
-      this.a_la_vista = this.pedido = null;
       this.tintas();
     });
   }
 
-  /** Muestra esa hora apenas esté bajada. Mientras tanto sigue la que estaba, y lo que ya no hace falta se corta. */
-  mostrar(t: number, conservar: readonly number[] = []): void {
-    this.cuando(() => {
-      if (!this.capa) return;
-      this.pedido = t;
-      for (const k of [...this.cuadros.keys()]) if (k !== t && k !== this.a_la_vista && !conservar.includes(k)) this.sacar(k);
-      this.agregar(t);
-      this.revisar();
-    });
-  }
-
-  /** Baja un cuadro sin mostrarlo, para la animación */
-  preparar(t: number): void { this.cuando(() => { if (this.capa) this.agregar(t); }); }
-
-  cuadro(t: number): Cuadro | null { return this.cuadros.get(t) ?? null; }
-  get visto(): Cuadro | null { return this.a_la_vista === null ? null : this.cuadros.get(this.a_la_vista) ?? null; }
-  get esperando(): boolean { return this.pedido !== null && !this.cuadros.get(this.pedido)?.listo; }
-
-  /** Vuelve a pedir lo que está a la vista, después de una falla */
-  reintentar(): void {
-    const t = this.pedido;
-    if (t !== null) { this.sacar(t); if (this.a_la_vista === t) this.a_la_vista = null; this.mostrar(t); }
-    if (this.sinFondo) this.cuando(() => this.armarFondo());
-  }
-
-  private agregar(t: number): void {
-    if (this.cuadros.has(t)) return;
-    const c = this.capa!, fuente = `cuadro-${++this.serie}`;
-    this.mapa.addSource(fuente, { type: 'raster', tiles: [pieza(fuente, urlGibs(c, t))], tileSize: 256, maxzoom: c.nivel });
+  private armarPrincipal(fuente: string, url: string): string[] {
+    const c = this.capa!;
+    if (c.nada) registro(fuente).manchas = [];
+    this.mapa.addSource(fuente, c.clase === 'gibs' ? { type: 'raster', tiles: [pieza(fuente, url)], tileSize: 256, maxzoom: c.nivel } : { type: 'raster', tiles: [piezaModelo(fuente, url)], tileSize: 512, maxzoom: Z_MAX });
     this.poner('piso-principal', { id: fuente, type: 'raster', source: fuente, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 0 }, 'raster-fade-duration': 0 } });
-    this.cuadros.set(t, { fuente, t, listo: false, registro: registro(fuente) });
+    return [fuente];
   }
 
-  private sacar(t: number): void {
-    const q = this.cuadros.get(t);
-    if (!q) return;
-    this.mapa.removeLayer(q.fuente);
-    this.mapa.removeSource(q.fuente); // corta lo que estuviera bajando
-    olvidar(q.fuente);
-    this.cuadros.delete(t);
+  mostrar(h: Hora, conservar: readonly string[] = []): void { this.cuando(() => { if (this.capa) { this.principal.mostrar(h, conservar); this.revisar(); } }); }
+  /** Baja un cuadro sin mostrarlo, para la animación */
+  preparar(h: Hora): void { this.cuando(() => { if (this.capa) this.principal.preparar(h); }); }
+  cuadro(url: string): Cuadro | null { return this.principal.cuadro(url); }
+  get visto(): Cuadro | null { return this.principal.visto; }
+  get esperando(): boolean { return this.principal.esperando; }
+  /** Suelta los cuadros de la animación y deja solo el que se ve */
+  soltar(): void { this.cuando(() => this.principal.soltar()); }
+
+  reintentar(): void {
+    this.cuando(() => {
+      for (const p of [this.principal, this.trazos.flechas, this.trazos.curvas]) if (p.visto?.registro.mal || p.esperando) p.reintentar();
+      if (this.sinFondo) this.armarFondo();
+    });
   }
 
   private revisar(): void {
     if (!this.listo) return;
     let cambio = false;
-    for (const q of this.cuadros.values()) if (!q.listo && this.mapa.getSource(q.fuente) && this.mapa.isSourceLoaded(q.fuente)) q.listo = cambio = true;
-    if (this.pedido !== null && this.pedido !== this.a_la_vista && this.cuadros.get(this.pedido)?.listo) {
-      this.a_la_vista = this.pedido;
-      this.pintarCuadros();
-      cambio = true;
-    }
+    for (const p of [this.principal, this.trazos.flechas, this.trazos.curvas]) cambio = p.revisar() || cambio;
     if (this.sinFondo && this.mapa.getLayoutProperty('l-costa', 'visibility') === 'none') { this.tintas(); cambio = true; }
     if (cambio) this.avisar();
   }
 
-  private pintarCuadros(): void {
-    for (const [t, q] of this.cuadros) this.mapa.setPaintProperty(q.fuente, 'raster-opacity', t === this.a_la_vista ? this.opacidad : 0);
+  /** Lo que se ve del mapa, sin lo que tapa el panel de abajo */
+  get vista(): Caja {
+    const m = this.mapa, c = m.getContainer(), tapa = c.parentElement?.querySelector('.m-abajo')?.clientHeight ?? 0;
+    const a = ml.MercatorCoordinate.fromLngLat(m.unproject([0, 0])), b = ml.MercatorCoordinate.fromLngLat(m.unproject([c.clientWidth, c.clientHeight - tapa]));
+    return [a.x, a.y, b.x, b.y];
   }
 
-  ponerOpacidad(v: number): void { this.opacidad = v; this.cuando(() => this.pintarCuadros()); }
+  ponerOpacidad(v: number): void { this.opacidad = v; this.cuando(() => this.principal.repintar()); }
 
-  /** Suelta los cuadros de la animación y deja solo el que se ve */
-  soltar(): void { this.cuando(() => { for (const t of [...this.cuadros.keys()]) if (t !== this.a_la_vista && t !== this.pedido) this.sacar(t); }); }
+  /* ---------------- Flechas y curvas ---------------- */
+
+  /** `tema`: qué son. Si cambia, lo anterior se saca en el momento. null: nada. */
+  trazar(que: Trazo, tema: string | null, h: Hora | null): void {
+    if (que === 'flechas') { this.ultimaFlecha = h; if (h) h = { t: h.t, url: `${h.url}&arrows=true&hasta=${this.nivelFlechas}` }; }
+    this.cuando(() => {
+      const p = this.trazos[que];
+      if (tema !== this.temas[que]) { p.vaciar(); this.temas[que] = tema; }
+      if (que === 'curvas') { const c = capaDe(tema); this.factorCurvas = (c?.clase === 'modelo' && c.factor) || 1; }
+      if (h) p.mostrar(h); else p.vaciar();
+      this.revisar();
+    });
+  }
+  trazo(que: Trazo): Pista { return this.trazos[que]; }
+
+  /** La librería pone 25 flechas por mosaico: con los de un nivel más lejano quedan a unos 40 píxeles una de otra, y se distinguen */
+  private get nivelFlechas(): number { return Math.max(0, Math.round(this.mapa.getZoom() - 1)); }
+
+  private armarFlechas(fuente: string, url: string): string[] {
+    this.mapa.addSource(fuente, { type: 'vector', tiles: [piezaModelo(fuente, url)], maxzoom: Number(/&hasta=(\d+)/.exec(url)![1]) });
+    const base = { type: 'line' as const, source: fuente, 'source-layer': 'wind-arrows', layout: { 'line-cap': 'round' as const, 'line-join': 'round' as const } }, t = this.tinta, nada = { duration: 0 };
+    this.poner('piso-datos', { id: `${fuente}-halo`, ...base, paint: { 'line-color': t.halo, 'line-width': 3, 'line-opacity': 0, 'line-opacity-transition': nada } });
+    this.poner('piso-datos', { id: `${fuente}-linea`, ...base, paint: { 'line-color': t.letra, 'line-width': 1.3, 'line-opacity': 0, 'line-opacity-transition': nada } });
+    return [`${fuente}-halo`, `${fuente}-linea`];
+  }
+
+  private armarCurvas(fuente: string, url: string): string[] {
+    this.mapa.addSource(fuente, { type: 'vector', tiles: [piezaModelo(fuente, url)], maxzoom: Z_MAX });
+    const base = { source: fuente, 'source-layer': 'contours' }, t = this.tinta, nada = { duration: 0 };
+    this.poner('piso-datos', { id: `${fuente}-halo`, type: 'line', ...base, paint: { 'line-color': t.halo, 'line-width': 3, 'line-opacity': 0, 'line-opacity-transition': nada } });
+    this.poner('piso-datos', { id: `${fuente}-linea`, type: 'line', ...base, paint: { 'line-color': t.letra, 'line-width': 1.4, 'line-opacity': 0, 'line-opacity-transition': nada } });
+    this.poner('piso-letras', { id: `${fuente}-texto`, type: 'symbol', ...base, layout: { 'symbol-placement': 'line', 'symbol-spacing': 200, 'text-max-angle': 360, 'text-rotation-alignment': 'viewport', 'text-field': ['to-string', ['round', ['*', ['to-number', ['get', 'value']], this.factorCurvas]]], 'text-font': LETRA, 'text-size': 13, 'text-padding': 4 }, paint: { 'text-color': t.letra, 'text-halo-color': t.halo, 'text-halo-width': 2, 'text-opacity': 0, 'text-opacity-transition': nada } });
+    return [`${fuente}-halo`, `${fuente}-linea`, `${fuente}-texto`];
+  }
 
   /* ---------------- Encima ---------------- */
 
@@ -280,7 +304,8 @@ export class Lienzo {
   }
 
   destruir(): void {
-    for (const q of this.cuadros.values()) olvidar(q.fuente);
+    for (const p of [this.principal, this.trazos.flechas, this.trazos.curvas]) p.olvidar();
+    seguirVista(() => null);
     this.mapa.remove();
   }
 }

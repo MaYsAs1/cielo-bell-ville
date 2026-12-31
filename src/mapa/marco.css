@@ -3,5 +3,5 @@
 [data-ruta=mapa] #app > main { position: relative; min-height: 0; flex: 1 1 0 }
 .mapa { position: absolute; inset: 0; overflow: hidden; background: #10161c; color: var(--menu-t); --f: var(--menu-f); --v: var(--menu-f) }
 /* Apenas translúcido: con un panel del todo opaco encima, Chromium recorta el mapa del lado contrario */
-@supports (color: color-mix(in srgb, red 50%, blue)) { .mapa { --v: color-mix(in srgb, var(--menu-f) 95%, transparent) } }
+@supports (color: color-mix(in srgb, red 50%, blue)) { .mapa { --v: color-mix(in srgb, var(--menu-f) 98.5%, transparent) } }
 .m-roto, .m-carga { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; padding: 24px; text-align: center; background: var(--f); font-size: 1.0625rem }

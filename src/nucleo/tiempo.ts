@@ -203,6 +203,15 @@ export function edadTexto(t: number, ahora: number): string {
   return d === 1 ? 'hace 1 día' : `hace ${d} días`;
 }
 
+/** "dentro de 20 min", "dentro de 5 h", "dentro de 3 días". Lo que ya empezó es "ahora". */
+export function faltaTexto(t: number, ahora: number): string {
+  const m = Math.round((t - ahora) / MIN);
+  if (m < 1) return 'ahora';
+  if (m < 60) return `dentro de ${m} min`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `dentro de ${h} h` : `dentro de ${Math.round(h / 24)} días`;
+}
+
 export const esViejo = (t: number, ahora: number, limite = LIMITE_VIEJO) => ahora - t > limite;
 
 /** Sello de NOAA AAAADDDHHMM (UTC, DDD = día del año). */

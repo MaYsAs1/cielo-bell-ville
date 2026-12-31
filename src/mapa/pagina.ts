@@ -7,21 +7,21 @@ import { nombreTiempo } from '../fuentes/openmeteo';
 import { mensajeDe } from '../fuentes/red';
 import { alturaSol } from '../nucleo/astro';
 import { BELL_VILLE, distanciaKm, nombreRumbo, rumbo, type Punto } from '../nucleo/geo';
-import { DIA, MIN, claveDia, edadTexto, esViejo, fechaCorta, horaConDia, reloj } from '../nucleo/tiempo';
+import { DIA, MIN, claveDia, edadTexto, esViejo, faltaTexto, fechaCorta, horaConDia, lasHoras, reloj } from '../nucleo/tiempo';
 import { con, minuscula, num, procedencia, valor } from '../ui/piezas';
-import { CAPAS, CREDITO_FOCOS, CREDITO_IGN, FONDOS, GRUPOS, SOBRE, capaDe, tiempoDe, type Capa, type IdFondo, type IdSobre } from './catalogo';
+import { CREDITO_FOCOS, CREDITO_IGN, FONDOS, GRUPOS, MODELOS, SOBRE, capaDe, tiempoDe, type Capa, type CapaModelo, type Credito, type IdFondo, type IdPestana, type IdSobre } from './catalogo';
 import { INICIAL, escribirConsulta, leerConsulta, type EstadoMapa } from './estado';
-import { pedirDiaFocos, pedirHoras } from './gibs';
-import { leyenda } from './leyenda';
-import { Lienzo } from './lienzo';
+import { pedirDiaFocos, pedirHoras, urlGibs } from './gibs';
+import { cifra, leyenda } from './leyenda';
+import { Lienzo, type Trazo } from './lienzo';
 import { linea } from './linea';
-import { registro } from './mosaicos';
+import { CORRIDA_VIEJA, horasDe, masCercana, pedirCorrida, urlModelo, valorEn, type Corrida } from './modelos';
+import { hayAlgo, registro } from './mosaicos';
+import { pasadaDe } from './pasada';
 import { pedirPunto, type ValoresPunto } from './punto';
 import './mapa.css';
 
 const CADA = 5 * MIN, GUARDADO = 'mapa-2';
-/** Cuadros de una pasada: más no se notan y se bajan igual */
-const CUADROS = 10;
 const SIN_IGN = 'El fondo del IGN no responde. Se ven los límites y las ciudades que trae la página.';
 
 const icono = {
@@ -33,7 +33,13 @@ const icono = {
 };
 const dibujo = (que: keyof typeof icono) => html`<svg viewBox="0 0 24 24" aria-hidden="true">${icono[que]}</svg>`;
 
-interface Horas { id: string; v: number[]; error: string | null; pidiendo: boolean; pedido: number }
+interface Horas { id: string; v: number[]; /** Solo en los modelos */ corrida: Corrida | null; error: string | null; pidiendo: boolean; pedido: number }
+/** Viento o isobaras que se están dibujando encima */
+interface Encima { capa: CapaModelo; t: number | null; error: string | null }
+const PESTANAS: readonly (readonly [IdPestana, string])[] = [['satelite', 'Satélite'], ['modelos', 'Modelos'], ['encima', 'Encima']];
+const pestanaDe = (id: string | null): IdPestana => GRUPOS.find((g) => g.capas.some((c) => c.id === id))?.pestana ?? 'encima';
+/** Lo que se dibuja con las superposiciones: las mismas variables que las capas de viento y presión del ECMWF */
+const VIENTO = capaDe('viento-suelo') as CapaModelo, ISOBARAS = capaDe('presion') as CapaModelo;
 
 export class PaginaMapa {
   private e: EstadoMapa = INICIAL;
@@ -44,7 +50,7 @@ export class PaginaMapa {
   private elegida: number | null = null;
   private panel: 'capas' | 'punto' | null = null;
   private abridor: HTMLElement | null = null;
-  private tocado: { p: Punto; v: ValoresPunto | null; error: string | null; corte: AbortController } | null = null;
+  private tocado: { p: Punto; v: ValoresPunto | null; error: string | null; corte: AbortController; /** Lo que marca la capa de un modelo ahí */ ahi: { url: string; v: { v: number; rumbo: number | null } | null } | null } | null = null;
   private yo: (Punto & { error: number }) | null = null;
   private buscandome = false;
   private aviso: string | null = null;
@@ -56,6 +62,8 @@ export class PaginaMapa {
   private opacidad = 1;
   private escribir = 0;
   private sinFondo = false;
+  private pestana: IdPestana = 'satelite';
+  private encima: Record<Trazo, Encima | null> = { flechas: null, curvas: null };
 
   constructor(private readonly app: App, private readonly rutas: Rutas) {}
 
@@ -116,7 +124,42 @@ export class PaginaMapa {
   /* ---------------- Capas y horas ---------------- */
 
   private get capa(): Capa | null { return capaDe(this.e.capa); }
-  private get t(): number | null { return this.elegida ?? this.horas?.v.at(-1) ?? null; }
+  /** De quién son las horas de la línea de tiempo: de la capa, o de lo que haya encima si no hay capa */
+  private get guia(): Capa | null { return this.capa ?? (this.e.sobre.has('viento') ? VIENTO : this.e.sobre.has('isobaras') ? ISOBARAS : null); }
+  /** Lo más parecido a «ahora»: en lo observado, lo último; en un pronóstico, la hora más cercana */
+  private get deAhora(): number | null {
+    const v = this.horas?.v ?? [];
+    return (this.guia?.clase === 'modelo' ? masCercana(v, reloj.ahora()) ?? v[0] : v.at(-1)) ?? null;
+  }
+  private get t(): number | null { return this.elegida ?? this.deAhora; }
+  private url(t: number): string | null {
+    const c = this.capa, h = this.horas;
+    return !c ? null : c.clase === 'gibs' ? urlGibs(c, t) : h?.corrida ? urlModelo(h.corrida, c.variable, t, '&color_blend=true') : null;
+  }
+  /** Pone esa hora en el mapa, con todo lo que va encima */
+  private ver(t: number | null, conservar: readonly string[] = []): void {
+    const url = t === null ? null : this.url(t);
+    if (url) this.lienzo?.mostrar({ t: t!, url }, conservar);
+    this.verEncima();
+  }
+
+  /** Viento e isobaras: a la hora de lo que se está mirando, o a la de ahora */
+  private verEncima(): void {
+    const c = this.capa?.clase === 'modelo' ? this.capa : null, t = this.t ?? reloj.ahora();
+    this.trazar('flechas', c?.flechas ? c : this.e.sobre.has('viento') ? VIENTO : null, t);
+    this.trazar('curvas', c?.curvas ? c : this.e.sobre.has('isobaras') ? ISOBARAS : null, t);
+  }
+  private trazar(que: Trazo, capa: CapaModelo | null, t: number): void {
+    if (!capa) { this.encima[que] = null; return void this.lienzo?.trazar(que, null, null); }
+    const antes = this.encima[que], e: Encima = (this.encima[que] = antes?.capa === capa ? antes : { capa, t: null, error: null });
+    pedirCorrida(capa.modelo, reloj.ahora()).then((r) => {
+      if (this.encima[que] !== e) return;
+      horasDe(r, capa.variable, reloj.ahora());
+      e.t = masCercana(r.horas, t);
+      e.error = e.t === null ? 'El modelo no tiene esa hora.' : null;
+      this.lienzo?.trazar(que, capa.id, e.t === null ? null : { t: e.t, url: urlModelo(r, capa.variable, e.t, que === 'curvas' ? `&contours=true&intervals=${capa.curvas! / (capa.factor ?? 1)}` : '') });
+    }).catch((x: unknown) => { e.error = mensajeDe(x); if (e.t === null) this.lienzo?.trazar(que, capa.id, null); }).finally(() => this.app.cambio());
+  }
 
   elegirCapa(id: string | null): void {
     if (id === this.e.capa) return;
@@ -127,10 +170,11 @@ export class PaginaMapa {
   }
 
   private aplicarCapa(): void {
-    const c = this.capa;
-    this.lienzo?.ponerCapa(c, this.opacidad);
-    if (this.horas?.id !== c?.id) this.horas = c && { id: c.id, v: [], error: null, pidiendo: false, pedido: 0 };
+    const c = this.guia;
+    this.lienzo?.ponerCapa(this.capa);
+    if (this.horas?.id !== c?.id) this.horas = c && { id: c.id, v: [], corrida: null, error: null, pidiendo: false, pedido: 0 };
     this.fallas = 0;
+    if (!this.horas?.v.length) this.verEncima();
     this.actualizar();
   }
 
@@ -138,18 +182,19 @@ export class PaginaMapa {
   actualizar(): void {
     this.espera.poner(CADA);
     void this.actualizarFocos();
-    const c = this.capa, h = this.horas;
+    const c = this.guia, h = this.horas;
     if (!c || !h || h.pidiendo) return;
     h.pidiendo = true;
     this.app.cambio();
-    pedirHoras(c, reloj.ahora()).then((v) => {
+    const ahora = reloj.ahora();
+    (c.clase === 'gibs' ? pedirHoras(c, ahora) : pedirCorrida(c.modelo, ahora).then((r) => { const v = horasDe(r, c.variable, ahora); h.corrida = r; return v; })).then((v) => {
       h.v = v;
       h.error = null;
       h.pedido = reloj.ahora();
       if (this.horas !== h) return;
       this.fallas = 0;
       if (this.elegida !== null && !v.includes(this.elegida)) this.elegida = null;
-      if (!this.andando) this.lienzo?.mostrar(this.t!);
+      if (!this.andando) this.ver(this.t);
     }, (e: unknown) => {
       h.error = mensajeDe(e);
       if (this.horas === h) this.espera.poner(Math.min(CADA, 30_000 * 2 ** this.fallas++));
@@ -171,8 +216,8 @@ export class PaginaMapa {
 
   private elegirHora(t: number): void {
     this.parar();
-    this.elegida = t === this.horas?.v.at(-1) && tiempoDe(this.e.capa) === 'observado' ? null : t;
-    this.lienzo?.mostrar(t);
+    this.elegida = t === this.deAhora ? null : t;
+    this.ver(t);
     this.app.cambio();
   }
 
@@ -182,6 +227,8 @@ export class PaginaMapa {
     this.poner({ sobre: s });
     this.lienzo?.ponerSobre(s);
     if (id === 'focos' && si) void this.actualizarFocos();
+    // Sin capa principal, la línea de tiempo es de lo que haya encima
+    if (this.horas?.id !== this.guia?.id) { this.parar(); this.elegida = null; this.aplicarCapa(); } else this.verEncima();
   }
 
   private ponerFondo(f: IdFondo): void { this.poner({ fondo: f }); this.lienzo?.ponerFondo(f); }
@@ -199,25 +246,27 @@ export class PaginaMapa {
     const h = this.horas, l = this.lienzo;
     if (!h || !l || h.v.length < 2) return;
     this.andando = true;
-    const n = Math.min(CUADROS, h.v.length), u = h.v.length - 1;
-    const pasada = [...new Set(Array.from({ length: n }, (_, k) => h.v[Math.round((u * k) / (n - 1))]!))];
+    const desde = this.elegida, pasada = pasadaDe(h.v, this.guia!.clase === 'modelo' ? this.t : null), urls = pasada.map((t) => this.url(t));
+    // Lo que manda cuándo pasar al siguiente: la capa, o lo que haya encima si no hay capa
+    const listo = (k: number) => (urls[k] ? l.cuadro(urls[k])?.listo : !l.trazo('flechas').esperando && !l.trazo('curvas').esperando);
     this.app.cambio();
     for (const [k, t] of pasada.entries()) {
       // Este y los dos que siguen: bajar todos juntos demora el primero
-      for (const x of pasada.slice(k, k + 3)) l.preparar(x);
+      for (const x of [k, k + 1, k + 2]) if (urls[x]) l.preparar({ t: pasada[x]!, url: urls[x] });
+      if (!urls[k]) { this.elegida = t; this.ver(t); }
       const tope = performance.now() + 9000;
-      while (this.andando && !l.cuadro(t)?.listo && performance.now() < tope) await new Promise((s) => setTimeout(s, 60));
+      while (this.andando && !listo(k) && performance.now() < tope) await new Promise((s) => setTimeout(s, 60));
       if (!this.andando || this.lienzo !== l) return;
       this.elegida = t;
-      l.mostrar(t, pasada);
+      this.ver(t, urls.filter((x) => x !== null));
       this.app.cambio();
       await new Promise((s) => setTimeout(s, k === pasada.length - 1 ? 1100 : 480));
     }
     if (!this.andando || this.lienzo !== l) return;
-    // Terminada, vuelve a lo último: un cuadro viejo quieto se confunde con lo que pasa ahora
+    // Terminada, vuelve a donde estaba: un cuadro de otra hora, quieto, se confunde con lo que pasa ahora
     this.parar();
-    this.elegida = null;
-    l.mostrar(this.t!);
+    this.elegida = this.guia?.clase === 'modelo' ? desde : null;
+    this.ver(this.t);
     l.soltar();
     this.app.cambio();
   }
@@ -227,7 +276,7 @@ export class PaginaMapa {
   private tocar(p: Punto): void {
     if (this.panel === 'capas') return this.cerrar();
     this.tocado?.corte.abort();
-    const q = (this.tocado = { p, v: null as ValoresPunto | null, error: null as string | null, corte: new AbortController() });
+    const q = (this.tocado = { p, v: null as ValoresPunto | null, error: null as string | null, corte: new AbortController(), ahi: null });
     this.panel = 'punto';
     this.lienzo?.marcar({ yo: this.yo, tocado: p });
     this.app.cambio();
@@ -237,9 +286,15 @@ export class PaginaMapa {
   private abrir(que: 'capas', ev: Event): void {
     if (this.panel === que) return this.cerrar();
     this.panel = que;
+    this.pestana = pestanaDe(this.e.capa);
     this.abridor = ev.currentTarget as HTMLElement;
     this.app.cambio();
-    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('m-hoja')?.focus({ preventScroll: true })));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.getElementById('m-hoja')?.focus({ preventScroll: true });
+      // Que se vea la capa puesta, aunque esté al final de la lista
+      const r = document.querySelector<HTMLElement>('.m-rollo'), si = r?.querySelector('input[name=capa]:checked')?.closest('label');
+      if (r && si) r.scrollTop += si.getBoundingClientRect().top - r.getBoundingClientRect().top - 60;
+    }));
   }
 
   private cerrar(): void {
@@ -290,8 +345,8 @@ export class PaginaMapa {
   /* ---------------- Lo que se ve ---------------- */
 
   /** Qué hora tiene lo que está dibujado, y qué anda mal */
-  private estadoCapa(ahora: number): { hora: TemplateResult | string; falla: string | null; nota: string | null } {
-    const c = this.capa, h = this.horas, v = this.lienzo?.visto ?? null;
+  private estadoCapa(ahora: number): { hora: TemplateResult | string; falla: string | null; nota: string | null; corrida?: TemplateResult } {
+    const c = this.guia, h = this.horas, l = this.lienzo, v = (this.capa ? l?.visto : l?.trazo(this.e.sobre.has('viento') ? 'flechas' : 'curvas').visto) ?? null;
     if (!c || !h) return { hora: '', falla: null, nota: null };
     const r = v?.registro, real = v ? r?.real ?? v.t : null;
     const roto = v && r && !r.bien && r.mal > 0;
@@ -299,8 +354,15 @@ export class PaginaMapa {
     const falla = h.error && !h.v.length ? h.error : roto ? r.error ?? 'No llegó la imagen.' : partes ? 'Faltan partes de la imagen: no llegaron todas.' : h.error ? `No se pudo buscar una más nueva. ${h.error}` : null;
     let nota: string | null = null;
     if (v && r && !r.bien && !r.mal && r.vacias > 0) nota = 'La fuente no tiene imagen para esta zona a esta hora.';
-    else if (v && real !== null && c.deDia && alturaSol(real, { lat: this.e.lat, lon: this.e.lon }) < 2) nota = 'A esa hora era de noche acá, y esta capa necesita sol. De noche sirven el infrarrojo y el color natural.';
+    else if (v && real !== null && c.clase === 'gibs' && c.deDia && alturaSol(real, { lat: this.e.lat, lon: this.e.lon }) < 2) nota = 'A esa hora era de noche acá, y esta capa necesita sol. De noche sirven el infrarrojo y el color natural.';
+    else if (c.id === 'uv' && real !== null && alturaSol(real, { lat: this.e.lat, lon: this.e.lon }) < 0) nota = 'A esa hora es de noche acá y el índice es 0. Corré la línea de tiempo hasta el mediodía.';
+    else if (c.nada && this.capa && v?.listo && r?.bien && !r.mal && !hayAlgo(r, l!.vista)) nota = c.nada;
     if (real === null || roto) return { hora: falla ? '' : 'Buscando la última…', falla, nota };
+    if (c.clase === 'modelo') {
+      const viejo = h.corrida && ahora - h.corrida.salida > CORRIDA_VIEJA;
+      return { hora: html`${horaConDia(real, ahora)}, ${real <= ahora ? 'la hora que corre' : faltaTexto(real, ahora)}`, falla, nota, corrida: h.corrida
+        ? html`${MODELOS[c.modelo].nombre}, calculado con los datos de ${lasHoras(h.corrida.salida, ahora)}${viejo ? html` <strong class="viejo">Corrida de ${edadTexto(h.corrida.salida, ahora)}</strong>` : nothing}` : undefined };
+    }
     const dia = c.cada === 'dia';
     const medio = real + 12 * 60 * MIN, dias = Math.round((Date.parse(claveDia(ahora)) - Date.parse(claveDia(medio))) / DIA);
     const hora = dia ? html`día ${fechaCorta(medio)} entero${dias > 0 ? html` <strong class="viejo">Dato de ${dias === 1 ? 'ayer' : `hace ${dias} días`}</strong>` : nothing}` : html`${horaConDia(real, ahora)}${this.elegida !== null || !esViejo(real, ahora) ? `, ${edadTexto(real, ahora)}` : nothing}
@@ -309,20 +371,22 @@ export class PaginaMapa {
   }
 
   vista(ahora: number): TemplateResult {
-    const c = this.capa, h = this.horas, t = this.t, l = this.lienzo, est = this.estadoCapa(ahora), tiempo = tiempoDe(this.e.capa);
-    const cargando = !!c && (l?.esperando || (h?.pidiendo && !h.v.length));
+    const c = this.guia, h = this.horas, t = this.t, l = this.lienzo, est = this.estadoCapa(ahora), tiempo = tiempoDe(c?.id ?? null), deModelo = c?.clase === 'modelo';
+    const cargando = !!c && (l?.esperando || (!this.capa && (l?.trazo('flechas').esperando || l?.trazo('curvas').esperando)) || (h?.pidiendo && !h.v.length));
     return html`<div class="mapa ${this.panel ? 'con-hoja' : ''}" @keydown=${(ev: KeyboardEvent) => { if (ev.key === 'Escape' && this.panel) this.cerrar(); }}>
       <h1 class="oculto">Mapa</h1>
       <div class="m-lienzo" id="lienzo"></div>
       ${this.sinMapa ? html`<div class="m-roto"><p>${this.sinMapa}</p><p class="mas-links"><a href=${this.rutas.href('ahora')}>Ir a Ahora</a></p></div>` : html`
       <div class="m-arriba">
         <div class="m-titulo" aria-live="polite">
-          <p class="m-nombre">${c ? c.nombre : 'Solo el mapa'}</p>
+          <p class="m-nombre">${this.capa ? this.capa.nombre : c ? [this.e.sobre.has('viento') ? 'Viento' : '', this.e.sobre.has('isobaras') ? 'Isobaras' : ''].filter(Boolean).join(' e ').replace('e I', 'e i') : 'Solo el mapa'}</p>
           ${c ? html`<p class="m-hora">${est.hora && typeof est.hora !== 'string' ? html`<span class="m-tipo ${tiempo}">${tiempo === 'observado' ? 'Observado' : 'Pronosticado'}</span> ` : nothing}${est.hora}</p>` : nothing}
+          ${est.corrida ? html`<p class="m-chico">${est.corrida}</p>` : nothing}
+          ${this.renglonEncima(ahora)}
           ${cargando && l?.visto && t !== null ? html`<p class="m-chico">Cargando ${horaConDia(t, ahora)}…</p>` : nothing}
           ${est.falla ? html`<p class="m-falla">${est.falla} <button type="button" class="enlace" @click=${() => { this.lienzo?.reintentar(); this.actualizar(); }}>Reintentar</button></p>` : nothing}
           ${est.nota ? html`<p class="m-chico">${est.nota}</p>` : nothing}
-          ${this.elegida !== null && !this.andando ? html`<button type="button" class="enlace" @click=${() => this.elegirHora(h!.v.at(-1)!)}>Volver a lo último</button>` : nothing}
+          ${this.elegida !== null && !this.andando ? html`<button type="button" class="enlace" @click=${() => this.elegirHora(this.deAhora!)}>${deModelo ? 'Volver a ahora' : 'Volver a lo último'}</button>` : nothing}
         </div>
         ${this.aviso ? html`<p class="m-suelto" role="status">${this.aviso}</p>` : nothing}
       </div>
@@ -335,7 +399,7 @@ export class PaginaMapa {
       </div>
       ${this.panel === 'capas' ? this.hojaCapas(ahora) : this.panel === 'punto' && this.tocado ? this.hojaPunto(ahora) : nothing}
       <div class="m-abajo">
-        ${c ? leyenda(c.leyenda, c.nombre) : nothing}
+        ${this.capa ? leyenda(this.capa.leyenda, this.capa.nombre) : nothing}
         ${c && h && h.v.length > 1 && t !== null ? html`<div class="m-tiempo">
           <button type="button" class="m-andar" aria-label=${this.andando ? 'Parar' : 'Ver la animación'} @click=${() => (this.andando ? this.parar() : void this.andar())}>${dibujo(this.andando ? 'parar' : 'andar')}</button>
           ${linea({ tiempo: tiempo!, horas: h.v, t, ahora, elegir: (x) => this.elegirHora(x), afuera: () => this.decir(tiempo === 'observado' ? 'El satélite no ve el futuro. Para lo que viene, elegí un modelo en Capas.' : 'Esto es un pronóstico. Para lo que ya pasó, elegí un satélite en Capas.') })}</div>` : nothing}
@@ -344,8 +408,35 @@ export class PaginaMapa {
     </div>`;
   }
 
+  /** Con un satélite debajo, viento e isobaras igual son un pronóstico, y a veces de otra hora */
+  private renglonEncima(ahora: number): TemplateResult | typeof nothing {
+    if (!this.capa || this.capa.clase === 'modelo') return nothing;
+    const xs = (['flechas', 'curvas'] as const).filter((q) => this.encima[q]);
+    if (!xs.length) return nothing;
+    const n = xs.map((q) => (q === 'flechas' ? 'viento' : 'isobaras')).join(' e '), e = this.encima[xs[0]!]!, mal = xs.map((q) => this.encima[q]!.error ?? this.lienzo?.trazo(q).visto?.registro.error).find(Boolean);
+    return html`<p class="m-chico"><span class="m-tipo pronosticado">Pronosticado</span> ${n}${mal ? html`: ${minuscula(mal)}` : e.t !== null ? `, ${horaConDia(e.t, ahora)}` : ''}</p>`;
+  }
+
+  private detalleEncima(id: IdSobre, ahora: number): TemplateResult | typeof nothing {
+    if ((id !== 'viento' && id !== 'isobaras') || !this.e.sobre.has(id)) return nothing;
+    const que = id === 'viento' ? 'flechas' : 'curvas', e = this.encima[que], mal = e?.error ?? this.lienzo?.trazo(que).visto?.registro.error;
+    return html`${e?.t ? html`<small class="m-que">Ahora se ve: ${minuscula(e.capa.nombre)}, pronosticado para ${lasHoras(e.t, ahora)}.</small>` : nothing}${mal ? html`<small class="m-falla">${mal}</small>` : nothing}`;
+  }
+
+  /** Lo que marca la capa del modelo en el lugar tocado, a la hora que se está viendo */
+  private valorAhi(ahora: number): TemplateResult | typeof nothing {
+    const q = this.tocado, c = this.capa, l = this.lienzo, v = l?.visto, r = this.horas?.corrida;
+    if (!q || !v || !r || c?.clase !== 'modelo') return nothing;
+    if (q.ahi?.url !== v.url) {
+      const ahi: NonNullable<typeof q.ahi> = (q.ahi = { url: v.url, v: null });
+      void valorEn(c, r, v.t, q.p, l.mapa.getZoom()).then((x) => { ahi.v = x; this.app.cambio(); });
+    }
+    const x = q.ahi!.v, u = c.leyenda.unidad;
+    return x ? html`<p class="m-ahi-capa"><span class="m-tipo pronosticado">Pronosticado</span> ${c.nombre}, ${horaConDia(v.t, ahora)}: <b>${cifra(x.v, c.decimales ?? 0)}${u === 'índice' ? '' : u === '%' ? '\u00a0%' : `\u00a0${u}`}${x.rumbo === null ? '' : ` del ${nombreRumbo(x.rumbo)}`}</b></p>` : nothing;
+  }
+
   private creditos(): TemplateResult {
-    const xs = [CREDITO_IGN, ...(this.capa?.credito ?? []), ...(this.e.sobre.has('focos') ? [CREDITO_FOCOS] : [])];
+    const xs = [...new Map<string, Credito>([CREDITO_IGN, ...(this.capa?.credito ?? []), ...Object.values(this.encima).flatMap((x) => x?.capa.credito ?? []), ...(this.e.sobre.has('focos') ? [CREDITO_FOCOS] : [])].map((x) => [x.texto, x])).values()];
     return html`<p class="m-credito">${xs.map((x, i) => html`${i ? ' · ' : ''}<a href=${x.url} target="_blank" rel="noopener">${x.texto}</a>`)} · Natural Earth · <a href="https://maplibre.org/" target="_blank" rel="noopener">MapLibre</a></p>`;
   }
 
@@ -355,21 +446,22 @@ export class PaginaMapa {
       const si = (c?.id ?? null) === this.e.capa;
       return html`<label class="m-op"><input type="radio" name="capa" .checked=${si} @change=${() => this.elegirCapa(c?.id ?? null)} />
         <span><b>${c?.nombre ?? 'Ninguna'}</b><small>${c?.corto ?? 'Solo el fondo y lo que va encima'}</small>
-        ${si && c ? html`<small class="m-que">${c.que} Suele llegar con ${c.demora} de demora.</small>${est.falla ? html`<small class="m-falla">${est.falla}</small>` : nothing}` : nothing}</span></label>`;
+        ${si && c ? html`<small class="m-que">${c.que} ${c.clase === 'gibs' ? `Suele llegar con ${c.demora} de demora.` : `Modelo ${MODELOS[c.modelo].nombre}, ${MODELOS[c.modelo].celda}.`}</small>${est.falla ? html`<small class="m-falla">${est.falla}</small>` : nothing}` : nothing}</span></label>`;
     };
     return html`<section class="m-hoja" id="m-hoja" tabindex="-1" aria-label="Capas del mapa">
-      <div class="m-hoja-t"><h2>Capas</h2><button type="button" aria-label="Cerrar" @click=${() => this.cerrar()}>${dibujo('cerrar')}</button></div>
+      <div class="m-hoja-t"><h2 class="oculto">Capas</h2><div class="m-pestanas" role="tablist" aria-label="Tipos de capa">${PESTANAS.map(([id, n]) => html`<button type="button" role="tab" aria-selected=${this.pestana === id} @click=${() => { this.pestana = id; document.querySelector('.m-rollo')?.scrollTo(0, 0); this.app.cambio(); }}>${n}</button>`)}</div><button type="button" aria-label="Cerrar" @click=${() => this.cerrar()}>${dibujo('cerrar')}</button></div>
       <div class="m-rollo">
-        <p class="m-chico">Una capa por vez, y encima lo que quieras.</p>
-        ${GRUPOS.map((g) => html`<fieldset><legend>${g.nombre} <span class="m-tipo ${g.tiempo}">${g.tiempo === 'observado' ? 'Observado' : 'Pronosticado'}</span></legend>${g.capas.map(opcion)}</fieldset>`)}
-        <fieldset>${opcion(null)}</fieldset>
-        <fieldset><legend>Encima</legend>${SOBRE.map((s) => html`<label class="m-op"><input type="checkbox" .checked=${this.e.sobre.has(s.id)} @change=${(x: Event) => this.alternar(s.id, (x.target as HTMLInputElement).checked)} />
+        ${GRUPOS.filter((g) => g.pestana === this.pestana).map((g) => html`<fieldset><legend>${g.nombre} <span class="m-tipo ${g.tiempo}">${g.tiempo === 'observado' ? 'Observado' : 'Pronosticado'}</span></legend>${g.capas.map(opcion)}</fieldset>`)}
+        ${this.pestana !== 'encima' ? html`<fieldset>${opcion(null)}</fieldset>${this.transparencia()}` : html`<fieldset><legend>Encima de la capa</legend>${SOBRE.map((s) => html`<label class="m-op"><input type="checkbox" .checked=${this.e.sobre.has(s.id)} @change=${(x: Event) => this.alternar(s.id, (x.target as HTMLInputElement).checked)} />
           <span><b>${s.nombre}</b><small>${s.corto}</small>
-          ${s.id === 'focos' && this.e.sobre.has('focos') ? html`<small class="m-que">${f.t !== null ? `Día ${fechaCorta(f.t + 12 * 60 * MIN)} entero, de los satélites NOAA-20 y NOAA-21. ` : f.error ? '' : 'Buscando… '}Marcan calor: puede ser un incendio, una quema o una industria.</small>${f.error || registro('focos').mal ? html`<small class="m-falla">${f.error ?? registro('focos').error}</small>` : nothing}` : nothing}</span></label>`)}</fieldset>
-        <fieldset><legend>Fondo</legend><div class="m-dos">${FONDOS.map((x) => html`<label class="m-op"><input type="radio" name="fondo" .checked=${this.e.fondo === x.id} @change=${() => this.ponerFondo(x.id)} /><span><b>${x.nombre}</b></span></label>`)}</div>${this.lienzo?.sinFondo ? html`<p class="m-falla">${SIN_IGN} <button type="button" class="enlace" @click=${() => this.lienzo?.reintentar()}>Reintentar</button></p>` : nothing}</fieldset>
-        ${this.capa ? html`<fieldset><legend>Transparencia de la capa</legend><input class="m-opaco" type="range" min="0" max="80" step="5" aria-label="Transparencia de la capa" .value=${String(Math.round((1 - this.opacidad) * 100))} aria-valuetext=${`${Math.round((1 - this.opacidad) * 100)} por ciento`}
-          @input=${(x: Event) => { this.opacidad = 1 - Number((x.target as HTMLInputElement).value) / 100; this.lienzo?.ponerOpacidad(this.opacidad); }} /></fieldset>` : nothing}
+          ${s.id === 'focos' && this.e.sobre.has('focos') ? html`<small class="m-que">${f.t !== null ? `Día ${fechaCorta(f.t + 12 * 60 * MIN)} entero, de los satélites NOAA-20 y NOAA-21. ` : f.error ? '' : 'Buscando… '}Marcan calor: puede ser un incendio, una quema o una industria.</small>${f.error || registro('focos').mal ? html`<small class="m-falla">${f.error ?? registro('focos').error}</small>` : nothing}` : this.detalleEncima(s.id, ahora)}</span></label>`)}</fieldset>
+        <fieldset><legend>Fondo</legend><div class="m-dos">${FONDOS.map((x) => html`<label class="m-op"><input type="radio" name="fondo" .checked=${this.e.fondo === x.id} @change=${() => this.ponerFondo(x.id)} /><span><b>${x.nombre}</b></span></label>`)}</div>${this.lienzo?.sinFondo ? html`<p class="m-falla">${SIN_IGN} <button type="button" class="enlace" @click=${() => this.lienzo?.reintentar()}>Reintentar</button></p>` : nothing}</fieldset>`}
       </div></section>`;
+  }
+
+  private transparencia(): TemplateResult | typeof nothing {
+    return this.capa ? html`<fieldset><legend>Transparencia de la capa</legend><input class="m-opaco" type="range" min="0" max="80" step="5" aria-label="Transparencia de la capa" .value=${String(Math.round((1 - this.opacidad) * 100))} aria-valuetext=${`${Math.round((1 - this.opacidad) * 100)} por ciento`}
+          @input=${(x: Event) => { this.opacidad = 1 - Number((x.target as HTMLInputElement).value) / 100; this.lienzo?.ponerOpacidad(this.opacidad); }} /></fieldset>` : nothing;
   }
 
   private hojaPunto(ahora: number): TemplateResult {
@@ -379,6 +471,7 @@ export class PaginaMapa {
     return html`<section class="m-hoja m-punto" id="m-hoja" tabindex="-1" aria-label="Lugar tocado">
       <div class="m-hoja-t"><h2>${km < 1 ? 'Bell Ville' : `A ${num(km, km < 10 ? 1 : 0)}\u00a0km al ${nombreRumbo(rumbo(BELL_VILLE, p))} de Bell Ville`}</h2><button type="button" aria-label="Cerrar" @click=${() => this.cerrar()}>${dibujo('cerrar')}</button></div>
       <div class="m-rollo" aria-live="polite"><p class="m-chico">${coord(p.lat, 'norte', 'sur')}, ${coord(p.lon, 'este', 'oeste')}</p>
+      ${this.valorAhi(ahora)}
       ${v ? html`<p class="m-ahi"><b>${con(v.temperature_2m, '°C', 1)}</b> ${minuscula(nombreTiempo(v.weather_code))}</p><dl class="m-valores">
         ${fila('Viento', v.wind_speed_10m === null ? 'sin dato' : `${con(v.wind_speed_10m, 'km/h')}${v.wind_direction_10m === null ? '' : ` del ${nombreRumbo(v.wind_direction_10m)}`}`)}
         ${fila('Ráfagas', con(v.wind_gusts_10m, 'km/h'))}${fila('Lluvia en 15 min', con(v.precipitation, 'mm', 1))}${fila('Humedad', con(v.relative_humidity_2m, '%'))}
@@ -388,5 +481,3 @@ export class PaginaMapa {
   }
 }
 
-/** Para las pruebas: ninguna capa se queda sin crédito */
-export const TODAS = CAPAS;

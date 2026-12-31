@@ -5,7 +5,9 @@ import { INICIAL, escribirConsulta, leerConsulta } from '../src/mapa/estado';
 import { leerHoras, pedirHoras, urlFocos, urlGibs } from '../src/mapa/gibs';
 import { enBarra } from '../src/mapa/leyenda';
 import { lugarDe, marcasDe } from '../src/mapa/linea';
-import { olvidar, pieza, protocolo, registro } from '../src/mapa/mosaicos';
+import { horasDe, leerCorrida, masCercana, piezaModelo, rgba, urlModelo } from '../src/mapa/modelos';
+import { hayAlgo, manchasDe, olvidar, pieza, protocolo, registro } from '../src/mapa/mosaicos';
+import { pasadaDe } from '../src/mapa/pasada';
 import { HORA, MIN } from '../src/nucleo/tiempo';
 
 describe('la dirección del mapa se puede compartir', () => {
@@ -75,6 +77,51 @@ describe('horas de la NASA', () => {
   });
 });
 
+describe('modelos', () => {
+  const T0 = Date.UTC(2030, 0, 2, 18);
+  const json = (n = 40) => ({ reference_time: '2030-01-02T18:00:00Z', variables: ['temperature_2m', 'precipitation', 'wind_u_component_10m', 'wind_v_component_10m'],
+    valid_times: Array.from({ length: n }, (_, i) => new Date(T0 + (i < 10 ? i : 9 + (i - 9) * 3) * HORA).toISOString().slice(0, 16) + 'Z') });
+  const c = leerCorrida('ecmwf_ifs', json());
+  it('lee qué hay publicado, y no inventa si viene mal', () => {
+    expect(c.salida).toBe(T0);
+    expect(c.horas).toHaveLength(40);
+    for (const x of [null, {}, { ...json(), valid_times: [] }, { ...json(), reference_time: 'ayer' }]) expect(() => leerCorrida('ecmwf_ifs', x)).toThrow(/no se pudo leer/);
+  });
+  it('empieza en la hora que corre y no muestra horas pasadas', () => {
+    const ahora = T0 + 7.4 * HORA, hs = horasDe(c, 'temperature_2m', ahora);
+    expect(hs[0]).toBe(T0 + 7 * HORA);
+    expect(hs.at(-1)! - ahora).toBeLessThanOrEqual(120 * HORA);
+    expect(masCercana(hs, ahora)).toBe(T0 + 7 * HORA);
+  });
+  it('si falta la variable o la corrida quedó vieja, lo dice', () => {
+    expect(() => horasDe(c, 'cape', T0)).toThrow(/no publicó este dato/);
+    expect(horasDe(c, 'wind_speed_10m', T0).length).toBeGreaterThan(5);
+    expect(() => horasDe(c, 'temperature_2m', T0 + 400 * HORA)).toThrow(/dejó de actualizarse/);
+    expect(masCercana(c.horas, T0 + 400 * HORA)).toBeNull();
+  });
+  it('arma la dirección de la hora exacta, con la duración del paso en la lluvia', () => {
+    expect(urlModelo(c, 'temperature_2m', T0 + 7 * HORA)).toBe('https://openmeteo.s3.amazonaws.com/data_spatial/ecmwf_ifs/2030/01/02/1800Z/2030-01-03T0100.om?variable=temperature_2m');
+    expect(urlModelo(c, 'precipitation', T0 + 7 * HORA)).toMatch(/&delta_time_hours=1$/);
+    expect(urlModelo(c, 'precipitation', T0 + 15 * HORA)).toMatch(/&delta_time_hours=3$/);
+    expect(piezaModelo('k', 'https://x/a.om?variable=b')).toBe('modelo://k/https://x/a.om?variable=b/{z}/{x}/{y}');
+  });
+  it('los colores de la leyenda son los que se pintan', () => {
+    expect(rgba('#ff8000')).toEqual([255, 128, 0, 1]);
+    expect(rgba('#ff800000')[3]).toBe(0);
+    for (const m of CAPAS) if (m.clase === 'modelo') for (const [, k] of m.leyenda.escala) expect(k, m.id).toMatch(/^#[0-9a-f]{6}([0-9a-f]{2})?$/);
+    // Ninguna variable pinta dos capas: comparten escala en la librería
+    const vs = CAPAS.flatMap((m) => (m.clase === 'modelo' ? [m.variable] : []));
+    expect(new Set(vs).size).toBe(vs.length);
+  });
+  it('la animación de un pronóstico avanza de a tres horas desde donde está', () => {
+    const v = Array.from({ length: 50 }, (_, i) => T0 + i * HORA);
+    expect(pasadaDe(v, v[2]!).map((t) => (t - T0) / HORA)).toEqual([2, 5, 8, 11, 14, 17, 20, 23, 26, 29]);
+    expect(pasadaDe(v, v.at(-1)!)).toHaveLength(10);
+    expect(pasadaDe(v, null)[0]).toBe(v[0]);
+    expect(pasadaDe(v, null).at(-1)).toBe(v.at(-1));
+  });
+});
+
 describe('línea de tiempo', () => {
   const a = Date.UTC(2030, 0, 2, 12), pasado = Array.from({ length: 13 }, (_, i) => a + i * 10 * MIN), ahora = a + 170 * MIN;
   it('lo observado termina antes de ahora, y lo que sigue no se puede elegir', () => {
@@ -131,6 +178,16 @@ describe('cada imagen del mapa', () => {
     expect(r.e).toBeInstanceOf(Error);
     expect(registro('x').mal).toBe(1);
     expect(registro('x').error).toMatch(dice);
+  });
+  it('sabe si lo que se ve está vacío, aunque la imagen siga más allá', () => {
+    const d = new Uint8ClampedArray(64 * 64 * 4); // un mosaico con un solo punto pintado, arriba a la derecha
+    d[(2 * 64 + 60) * 4 + 3] = 200;
+    const m = manchasDe(d, 64, 1, 0, 1);
+    expect(m).toEqual([[15 / 32, 16 / 32, 16 / 32, 17 / 32]]);
+    const r = { ...registro('x'), manchas: m };
+    expect(hayAlgo(r, [0.1, 0.55, 0.3, 0.8])).toBe(false);
+    expect(hayAlgo(r, [0.1, 0.4, 0.49, 0.8])).toBe(true);
+    expect(hayAlgo({ ...r, manchas: null }, [0, 0, 1, 1])).toBe(true); // sin mirar, no se afirma nada
   });
   it('cortar un pedido viejo no es una falla', async () => {
     const c = new AbortController();
