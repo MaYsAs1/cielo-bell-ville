@@ -1,7 +1,14 @@
 /* El mapa ocupa todo lo que deja el menú. Los controles flotan encima, sin tarjetas alrededor */
-[data-ruta=mapa] #app { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden }
-[data-ruta=mapa] #app > main { position: relative; min-height: 0; flex: 1 1 0 }
+[data-ruta=mapa] #app, [data-ruta=radar] #app { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden }
+[data-ruta=mapa] #app > main, [data-ruta=radar] #app > main { position: relative; min-height: 0; flex: 1 1 0 }
 .mapa { position: absolute; inset: 0; overflow: hidden; background: #10161c; color: var(--menu-t); --f: var(--menu-f); --v: var(--menu-f) }
 /* Apenas translúcido: con un panel del todo opaco encima, Chromium recorta el mapa del lado contrario */
 @supports (color: color-mix(in srgb, red 50%, blue)) { .mapa { --v: color-mix(in srgb, var(--menu-f) 98.5%, transparent) } }
 .m-roto, .m-carga { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; padding: 24px; text-align: center; background: var(--f); font-size: 1.0625rem }
+/* El radar de Windy: su marco ocupa lo que queda entre el título y el pie */
+[data-ruta=radar] #app > main { display: flex; flex-direction: column }
+.windy { position: relative; flex: 1 1 0; min-height: 0; background: #10161c; color: #fff }
+.windy iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0 }
+.windy p { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; padding: 24px; text-align: center; font-size: 1.0625rem }
+.windy-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 8px 18px 10px; background: var(--menu-f); color: var(--menu-t) }
+.windy-pie p { flex: 1 1 300px; font-size: 0.9375rem; line-height: 1.4 } .windy-pie .chico { margin: 0 }

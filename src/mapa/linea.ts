@@ -60,6 +60,6 @@ export function linea(l: Linea): TemplateResult {
       <i class="perilla" style=${`left:${pct(l.t)}%`}></i>
       <input type="range" min="0" max="1000" step="1" .value=${live(String(Math.round(pct(l.t) * 10)))} aria-label="Hora del mapa" aria-valuetext=${`${obs ? 'observado' : 'pronosticado'}, ${horaConDia(l.t, l.ahora)}`} @input=${entrar} @keydown=${mover} />
     </div>
-    <p class="marcas" aria-hidden="true">${marcasDe(l.horas).filter((t) => Math.abs(pct(t) - ya) > 7).map((t) => { const h = partesLocales(t); return html`<span style=${`left:${pct(t)}%`}>${h.hora === 0 && !obs ? horaConDia(t, l.ahora).replace(/ 00:00$/, '').replace(/^(\S+) \S+$/, '$1') : h.hora}</span>`; })}<span class="ya-t" style=${`left:${ya}%`}>ahora</span></p>
+    <p class="marcas" aria-hidden="true">${marcasDe(l.horas).filter((t) => Math.abs(pct(t) - ya) > 9).map((t) => { const h = partesLocales(t); return html`<span style=${`left:${pct(t)}%`}>${h.hora === 0 && !obs ? horaConDia(t, l.ahora).replace(/ 00:00$/, '').replace(/^(\S+) \S+$/, '$1') : h.hora}</span>`; })}<span class="ya-t" style=${`left:${ya}%`}>ahora</span></p>
   </div>`;
 }

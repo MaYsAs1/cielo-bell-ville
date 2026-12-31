@@ -71,7 +71,7 @@ export const mas = ({ app, rutas, avisos, ahora }: Todo) => html`${cabecera(ruta
       <section><h2>Datos móviles</h2>
         <label class="av-op"><input type="checkbox" role="switch" .checked=${live(app.ahorro)} @change=${(x: Event) => app.ponerAhorro((x.target as HTMLInputElement).checked)} />
           <span>Ahorrar datos</span></label>
-        <p class="nota">Abrir la página baja unos 6,5 MB, casi todo de rayos, y después unos 12 MB por hora mientras la mirás. El mapa suma aparte, según las capas. Con el ahorro son unos 2 MB al abrir y 6 por hora, pero lee los rayos cada 5 minutos en vez de cada minuto, y le falta la media hora anterior. ${app.ahorro && app.vigilando() ? 'Ahora los avisos están prendidos, así que igual los lee cada minuto.' : ''}</p></section>
+        <p class="nota">Abrir la página baja unos 6,5 MB, casi todo de rayos, y después unos 12 MB por hora mientras la mirás. El mapa suma 1 o 2 MB por cada capa que abras, y varios más si ponés la animación. Con el ahorro son unos 2 MB al abrir y 6 por hora, pero lee los rayos cada 5 minutos en vez de cada minuto, y le falta la media hora anterior. ${app.ahorro && app.vigilando() ? 'Ahora los avisos están prendidos, así que igual los lee cada minuto.' : ''}</p></section>
       <section><h2>También</h2>${lista(rutas, [['sol', 'Recorrido del sol, índice UV por hora y fase de la luna'], ['aire', 'Partículas, ozono y el índice de calidad']])}</section>
     </div>
     <section>${aeropuertos(app.metar, ahora)}</section>
@@ -79,11 +79,13 @@ export const mas = ({ app, rutas, avisos, ahora }: Todo) => html`${cabecera(ruta
   ${TRAZOS}
   <section class="sola" id="fuentes"><h2>De dónde sale todo</h2>
     <ul class="fuentes">
-      <li><b>Rayos e imágenes de satélite:</b> <a href="https://www.star.nesdis.noaa.gov/goes/">NOAA</a>, GOES-19 (sensores GLM y ABI). El infrarrojo llega por <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a>, parte de EOSDIS.</li>
-      <li><b>Pronóstico y valores actuales:</b> <a href="https://open-meteo.com/">datos de Open-Meteo.com</a>, licencia <a href="https://creativecommons.org/licenses/by/4.0/deed.es">CC BY 4.0</a>, con modelos de NOAA (GFS), ECMWF y DWD (ICON).</li>
+      <li><b>Rayos:</b> <a href="https://www.star.nesdis.noaa.gov/goes/">NOAA</a>, sensor GLM del satélite GOES-19.</li>
+      <li><b>Imágenes de satélite:</b> <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a>, parte de EOSDIS. Son del GOES-19 de NOAA, de IMERG (lluvia estimada), de OMPS (humo y polvo) y de VIIRS, vía <a href="https://www.earthdata.nasa.gov/data/tools/firms">FIRMS</a> (focos de calor).</li>
+      <li><b>Radar:</b> <a href="https://www.rainviewer.com/">RainViewer</a> para el regional y <a href="https://www.windy.com/">Windy.com</a> para el de la Argentina. El oficial es <a href=${RADAR_SMN}>el del SMN</a>.</li>
+      <li><b>Pronóstico y valores actuales:</b> <a href="https://open-meteo.com/">datos de Open-Meteo.com</a>, licencia <a href="https://creativecommons.org/licenses/by/4.0/deed.es">CC BY 4.0</a>, con modelos de NOAA (GFS), <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF</a> (IFS) y DWD (ICON). Las capas de modelos del mapa son de ahí.</li>
       <li><b>Aire, UV y valores normales:</b> CAMS y ERA5, de Copernicus y ECMWF, vía Open-Meteo.</li>
       <li><b>Aeropuertos:</b> informes METAR, vía <a href="https://aviationweather.gov/">aviationweather.gov</a> (NOAA).</li>
-      <li><b>Mapa:</b> Natural Earth (dominio público) y <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).</li>
+      <li><b>Fondo del mapa:</b> <a href="https://www.ign.gob.ar/AreaServicios/Argenmap/Introduccion">Instituto Geográfico Nacional</a> de la República Argentina, Natural Earth (dominio público) y <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0). Se dibuja con <a href="https://maplibre.org/">MapLibre</a> y con la <a href="https://github.com/open-meteo/weather-map-layer">librería de mapas de Open-Meteo</a>.</li>
     </ul>
     <p class="nota">No reemplaza las alertas oficiales del SMN. Que no se detecten rayos no significa que sea seguro salir.</p></section>
   </div>`;

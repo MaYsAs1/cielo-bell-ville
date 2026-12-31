@@ -6,6 +6,7 @@ import { leerHoras, pedirHoras, urlFocos, urlGibs } from '../src/mapa/gibs';
 import { enBarra } from '../src/mapa/leyenda';
 import { lugarDe, marcasDe } from '../src/mapa/linea';
 import { horasDe, leerCorrida, masCercana, piezaModelo, rgba, urlModelo } from '../src/mapa/modelos';
+import { aclarar } from '../src/mapa/fondo';
 import { hayAlgo, manchasDe, olvidar, pieza, protocolo, registro } from '../src/mapa/mosaicos';
 import { pasadaDe } from '../src/mapa/pasada';
 import { HORA, MIN } from '../src/nucleo/tiempo';
@@ -119,6 +120,17 @@ describe('modelos', () => {
     expect(pasadaDe(v, v.at(-1)!)).toHaveLength(10);
     expect(pasadaDe(v, null)[0]).toBe(v[0]);
     expect(pasadaDe(v, null).at(-1)).toBe(v.at(-1));
+  });
+});
+
+describe('fondo oscuro', () => {
+  it('el negro pasa al color del mapa vacío, y lo que se lee se aclara sin dar vuelta nada', () => {
+    const d = new Uint8ClampedArray([0, 0, 0, 255, 40, 40, 40, 255, 120, 120, 120, 255, 255, 255, 255, 255]);
+    aclarar(d);
+    expect([...d.slice(0, 4)]).toEqual([0x10, 0x16, 0x1c, 255]);
+    expect(d[4]).toBeGreaterThan(80);
+    expect(d[8]).toBeGreaterThan(d[4]!);
+    expect(d[12]).toBe(255);
   });
 });
 

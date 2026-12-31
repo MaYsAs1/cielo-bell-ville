@@ -1,6 +1,17 @@
 # Cielo Bell Ville
 
-Página del tiempo para Bell Ville, Córdoba. Muestra dónde está el rayo más cercano, un corte vertical de la atmósfera a escala, el mapa satelital y el pronóstico. Cada dato dice de dónde sale, de qué hora es y si es medido, modelado o estimado.
+Página del tiempo actual de Bell Ville, Córdoba. Cada dato dice de dónde sale, de qué hora es y si es medido, modelado o estimado. Si un dato es viejo o falta, lo dice.
+
+| Sección | Dirección | Qué tiene |
+|---|---|---|
+| Ahora | `/` | Condiciones actuales, próximas horas, sol y avisos |
+| Mapa | `/mapa/` | Satélite, modelos, rayos y radar a pantalla completa |
+| Radar Argentina | `/mapa/radar/` | El radar de Windy, en su marco |
+| Pronóstico | `/pronostico/` | 48 horas, 7 días y comparación de modelos |
+| Tormentas | `/tormentas/` | Rayo más cercano, índice, corte vertical y calculadora de trueno |
+| Más | `/mas/` | Aeropuertos, avisos, ajustes, sol, aire y fuentes |
+
+La dirección del mapa guarda la capa, lo que va encima y el lugar, así que se puede compartir.
 
 **No reemplaza las alertas oficiales del SMN:** <https://www.smn.gob.ar/alertas>
 
@@ -32,7 +43,8 @@ Para verla en el celular dentro de tu red: `npm start -- --host`. Por HTTP comú
 |---|---|
 | `src/nucleo` | Los cálculos, sin nada de pantalla: proyección del satélite, detección de rayos, seguimiento, perfil, índice |
 | `src/fuentes` | Un archivo por fuente de datos |
-| `src/app`, `src/ui` | Estado de la página y lo que se ve |
+| `src/app`, `src/ui` | Estado de la página, direcciones y lo que se ve |
+| `src/mapa` | El mapa. Las capas están en `catalogo.ts`; se baja recién al entrar |
 | `.github/workflows` | La publicación en GitHub Pages |
 | `worker` | Lo único que necesita servidor: los METAR, que no se pueden leer desde el navegador |
 | `datos` | Material de las pruebas automáticas y de la validación: imágenes y rayos de noches de tormenta. La página no usa nada de acá |
@@ -46,15 +58,20 @@ Para verla en el celular dentro de tu red: `npm start -- --host`. Por HTTP comú
 - **Título de arriba:** usa el rayo más cercano de los últimos 10 minutos; el riesgo también tiene en cuenta los últimos 30. Si el dato tiene más de 10 minutos, no dice "riesgo bajo".
 - **Seguimiento:** se ajustó con 5 noches de tormenta y se midió, una sola vez, con otras 8, desde puntos cada 80 km. Dio un horario de llegada 141 veces: en el 83 % hubo rayos a menos de 10 km dentro de la hora, y en el 72 % llegaron en el horario dado, que en promedio abarca 39 minutos. Cambia mucho de una noche a otra. Cuando dice que un núcleo viene, sin dar hora, hubo rayos cerca el 49 % de las veces; cuando dice que se aleja o que pasa lejos, igual los hubo el 9 %. Sin mirar el seguimiento, esa cifra es 32 %.
 - **Hora:** si el teléfono tiene mal la hora, la página usa la del servidor o la del satélite, y lo avisa.
-- **Radar:** no hay. RainViewer no cubre la zona.
+- **Rayos en el mapa:** cada punto es una celda del sensor, con 10 a 15 km de error. Se dibujan hasta 1200 km; el rayo más cercano y el riesgo se calculan con los de hasta 300 km.
+- **Radar:** el regional (RainViewer) no llega a Bell Ville, y el mapa pinta de gris lo que no cubre. El de la Argentina se ve en el marco de Windy. El del SMN no se puede leer en forma automática: hay un botón que lo abre.
+- **Modelos en el mapa:** usa `@openmeteo/weather-map-layer`, que está en desarrollo, con la versión fija (0.4.2). Qué variables y horas hay sale de `latest.json` cada vez. La librería tiene licencia GPL-2.0.
+- **COOP y COEP:** la página no los usa. GitHub Pages no deja ponerlos, la librería anda sin ellos y el marco de Windy se rompería.
+- **Fondo del IGN:** el oscuro es casi negro, así que se aclara en el navegador. Si el IGN no responde, quedan los límites y las ciudades que trae la página.
 - **Open-Meteo:** hasta 10.000 llamadas por día y uso no comercial.
 
 ## Qué quedó sin hacer
 
 - Avisos con la página cerrada: harían falta un servidor siempre prendido y notificaciones push.
+- La capa de incendios del GOES (FireTemp): los focos de calor salen de VIIRS.
 - Verla con una tormenta real de día: de día se probó con datos de la madrugada corridos de hora.
 - Probarla en teléfonos reales: se revisó en Chromium y, el mapa, también en WebKit (el motor de Safari) en una computadora.
 
 ## Créditos
 
-Rayos e infrarrojo: NOAA GOES-19 y NASA GIBS (EOSDIS). Pronóstico: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), con modelos de NOAA, ECMWF y DWD. Aire, UV y valores normales: CAMS y ERA5 de Copernicus, vía Open-Meteo. Aeropuertos: aviationweather.gov. Mapa: Natural Earth y [GeoNames](https://www.geonames.org/) (CC BY 4.0). Letras: Archivo y Manuale (SIL OFL).
+Rayos y satélite: NOAA GOES-19 y NASA GIBS (EOSDIS), con IMERG, OMPS y VIIRS/FIRMS. Radar: RainViewer y Windy.com. Fondo del mapa: Instituto Geográfico Nacional de la República Argentina. Pronóstico: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), con modelos de NOAA, ECMWF y DWD. Aire, UV y valores normales: CAMS y ERA5 de Copernicus, vía Open-Meteo. Aeropuertos: aviationweather.gov. Límites y pueblos: Natural Earth y [GeoNames](https://www.geonames.org/) (CC BY 4.0). Mapa hecho con [MapLibre](https://maplibre.org/). Letras: Archivo y Manuale (SIL OFL).

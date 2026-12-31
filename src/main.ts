@@ -14,6 +14,7 @@ import { dibujarCorte } from './ui/corte';
 import { menu } from './ui/menu';
 import { mas, paginaAire, paginaModelos, paginaNormal, paginaRango, paginaSol, perdida, pronostico, tormentas, type Todo } from './ui/secciones';
 import { crearTrueno, pie } from './ui/trueno';
+import { cerrarWindy, paginaRadar } from './ui/windy';
 import type { PaginaMapa } from './mapa/pagina';
 import './mapa/marco.css';
 
@@ -66,7 +67,7 @@ let medirBarras = () => {};
 
 const VISTAS: Record<Exclude<IdRuta, 'ahora'>, (t: Todo) => TemplateResult> = {
   mapa: ({ ahora }) => seccionMapa(ahora),
-  pronostico, tormentas, mas, modelos: paginaModelos, rango: paginaRango, normal: paginaNormal, sol: paginaSol, aire: paginaAire,
+  radar: paginaRadar, pronostico, tormentas, mas, modelos: paginaModelos, rango: paginaRango, normal: paginaNormal, sol: paginaSol, aire: paginaAire,
 };
 
 function pintar(): void {
@@ -80,6 +81,7 @@ function pintar(): void {
   aplicar(col);
   document.documentElement.dataset.ruta = id;
   if (id === 'mapa') traerMapa(); else mapa?.desmontar();
+  if (id !== 'radar') cerrarWindy();
   document.title = r ? (r.id === 'ahora' ? 'Cielo Bell Ville' : `${r.titulo} · Cielo Bell Ville`) : 'No existe · Cielo Bell Ville';
   const ancho = (q: string) => anchos.get(q) ?? 0;
   const contenido = !r ? perdida(rutas)
@@ -88,7 +90,7 @@ function pintar(): void {
   render(html`${cartel(avisos, ahora)}
     ${menu(rutas, e.cercano !== null && e.cercano.km < 60, `${diaSemana(ahora)} ${fechaCorta(ahora)}, ${horaLocal(ahora)}`)}
     <main id="pagina" tabindex="-1" class=${`v-${id}`}>${keyed(id, contenido)}</main>
-    ${id === 'mapa' ? nothing : pie(trueno, e, ahora, id === 'tormentas', rutas.href('tormentas'))}`, raiz);
+    ${id === 'mapa' || id === 'radar' ? nothing : pie(trueno, e, ahora, id === 'tormentas', rutas.href('tormentas'))}`, raiz);
 
   app.extras.observar(raiz);
   medirBarras();

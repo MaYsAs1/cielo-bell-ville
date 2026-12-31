@@ -5,6 +5,7 @@
 export const RUTAS = [
   { id: 'ahora', camino: '', titulo: 'Ahora', menu: 'ahora' },
   { id: 'mapa', camino: 'mapa/', titulo: 'Mapa', menu: 'mapa' },
+  { id: 'radar', camino: 'mapa/radar/', titulo: 'Radar Argentina', menu: 'mapa', padre: 'mapa' },
   { id: 'pronostico', camino: 'pronostico/', titulo: 'Pronóstico', menu: 'pronostico' },
   { id: 'modelos', camino: 'pronostico/modelos/', titulo: 'Comparar modelos', menu: 'pronostico', padre: 'pronostico' },
   { id: 'rango', camino: 'pronostico/rango/', titulo: 'Rango probable', menu: 'pronostico', padre: 'pronostico' },

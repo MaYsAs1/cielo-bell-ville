@@ -9,6 +9,7 @@ import { RADIO_MAPA_KM } from '../fuentes/rayos';
 import { BELL_VILLE, destino, type Punto } from '../nucleo/geo';
 import { FONDOS, capaDe, type Capa, type IdFondo, type IdSobre } from './catalogo';
 import { Z_MAX, Z_MIN } from './estado';
+import { SUELO_OSCURO, protocoloFondo } from './fondo';
 import { urlFocos } from './gibs';
 import { piezaModelo, protocoloModelo, seguirVista } from './modelos';
 import { olvidar, pieza, protocolo, registro, type Caja } from './mosaicos';
@@ -25,6 +26,7 @@ ml.setWorkerUrl(new URL(rutaWorker, location.href).href);
 ml.addProtocol('pieza', protocolo);
 ml.addProtocol('modelo', protocoloModelo);
 ml.addProtocol('cobertura', protocoloCobertura);
+ml.addProtocol('oscuro', protocoloFondo);
 
 /** MapLibre dibuja las letras con las de la página: familia y grosor */
 const LETRA = ['Archivo', 'SemiBold'], LETRA_FINA = ['Archivo', 'Medium'];
@@ -35,7 +37,7 @@ export const circulo = (c: Punto, km: number, n = 96): Linea => Array.from({ len
 
 /** Colores de lo propio según lo que haya debajo */
 const TINTAS = {
-  oscuro: { suelo: '#10161c', linea: '#dfe7ec', halo: '#0b1016', letra: '#ffffff', agua: '#6fa8cf' },
+  oscuro: { suelo: SUELO_OSCURO, linea: '#dfe7ec', halo: '#0b1016', letra: '#ffffff', agua: '#6fa8cf' },
   claro: { suelo: '#e6e9e2', linea: '#26313b', halo: '#ffffff', letra: '#10161c', agua: '#3f7cad' },
 } as const;
 
@@ -161,7 +163,7 @@ export class Lienzo {
     m.setPaintProperty('suelo', 'background-color', t.suelo);
     // El IGN numera las filas de abajo hacia arriba (TMS)
     const url = `https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/${FONDOS.find((f) => f.id === this.fondo)!.capa}@EPSG:3857@png/{z}/{x}/{y}.png`;
-    m.addSource('ign', { type: 'raster', scheme: 'tms', tiles: [pieza('ign', url)], tileSize: 256, minzoom: 3, maxzoom: 17 });
+    m.addSource('ign', { type: 'raster', scheme: 'tms', tiles: [this.fondo === 'oscuro' ? pieza('ign', url).replace(/^pieza:/, 'oscuro:') : pieza('ign', url)], tileSize: 256, minzoom: 3, maxzoom: 17 });
     this.poner('piso-principal', { id: 'ign', type: 'raster', source: 'ign', paint: { 'raster-fade-duration': 0 } });
     m.moveLayer('ign', this.masBajo());
     this.tintas();
@@ -182,10 +184,13 @@ export class Lienzo {
   get sinFondo(): boolean { const r = registro('ign'); return !r.bien && r.mal > 1; }
 
   /** Lo propio se lee distinto sobre un satélite, casi siempre oscuro, que sobre un mapa de colores */
-  private get tinta() { return TINTAS[this.capa?.clase === 'gibs' ? 'oscuro' : this.capa?.clase === 'modelo' && this.capa.llena ? 'claro' : this.fondo]; }
+  private get tinta() { return TINTAS[this.capa?.clase === 'gibs' && !this.capa.nada ? 'oscuro' : this.capa?.clase === 'modelo' && this.capa.llena ? 'claro' : this.fondo]; }
+
+  /** Si no se ve el fondo del IGN, que ya trae límites, ríos y rutas */
+  private get tapado(): boolean { const c = this.capa; return this.sinFondo || c?.clase === 'gibs' && !c.nada || c?.clase === 'modelo' && !!c.llena; }
 
   private tintas(): void {
-    const m = this.mapa, t = this.tinta, tapado = this.capa !== null || this.sinFondo;
+    const m = this.mapa, t = this.tinta, tapado = this.tapado;
     for (const l of ['l-ruta', 'l-provincia', 'l-pais', 'l-costa']) m.setPaintProperty(l, 'line-color', t.linea);
     m.setPaintProperty('l-agua', 'line-color', t.agua);
     m.setPaintProperty('c-halo', 'line-color', t.halo);
@@ -194,10 +199,10 @@ export class Lienzo {
     for (const l of ['c-texto', 'n-texto', 'casa-texto', 'r-alcance-texto']) { m.setPaintProperty(l, 'text-color', t.letra); m.setPaintProperty(l, 'text-halo-color', t.halo); }
     m.setPaintProperty('n-punto', 'circle-color', t.letra);
     m.setPaintProperty('n-punto', 'circle-stroke-color', t.halo);
-    // El fondo del IGN ya trae sus límites y sus nombres
     const ver = (ids: string[], si: boolean) => { for (const id of ids) m.setLayoutProperty(id, 'visibility', si ? 'visible' : 'none'); };
     ver(['l-ruta', 'l-agua', 'l-provincia', 'l-pais', 'l-costa'], tapado);
-    ver(['n-punto', 'n-texto'], tapado && this.sobre.has('ciudades'));
+    // El IGN nombra solo las capitales, así que los pueblos van siempre
+    ver(['n-punto', 'n-texto'], this.sobre.has('ciudades'));
     ver(['c-halo', 'c-linea', 'c-texto'], this.sobre.has('circulos'));
     ver(['r-alcance', 'r-alcance-texto', 'r-punto'], this.sobre.has('rayos'));
     for (const l of m.getStyle().layers) if (l.type === 'line' && l.id.startsWith(DE_PISTA)) m.setPaintProperty(l.id, 'line-color', l.id.endsWith('halo') ? t.halo : t.letra);

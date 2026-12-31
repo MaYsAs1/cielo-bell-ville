@@ -167,7 +167,7 @@ export const GRUPOS: readonly { id: string; pestana: IdPestana; nombre: string; 
         id: 'radar', clase: 'radar', nombre: 'Radar regional', nivel: 7,
         corto: 'Misiones, sur de Brasil y parte de Paraguay y Uruguay. No llega a Bell Ville',
         que: 'Muestra dónde está lloviendo o cayendo granizo, según los radares que junta RainViewer. En gris, donde no hay ninguno: ahí puede estar lloviendo y no se ve.',
-        leyenda: { tipo: 'escala', unidad: 'dBZ', escala: E.RADAR, marcas: [15, 25, 35, 45, 55, 65], yMas: true, aparte: [SIN_RADAR, 'sin radar'] },
+        leyenda: { tipo: 'escala', unidad: 'dBZ', escala: E.RADAR, marcas: [5, 15, 25, 35, 45, 55, 65], yMas: true, aparte: [SIN_RADAR, 'sin radar'] },
         credito: [{ texto: 'Radar: RainViewer', url: 'https://www.rainviewer.com/' }],
       },
     ],
