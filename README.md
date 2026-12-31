@@ -54,7 +54,7 @@ Para verla en el celular dentro de tu red: `npm start -- --host`. Por HTTP comú
 
 - Avisos con la página cerrada: harían falta un servidor siempre prendido y notificaciones push.
 - Verla con una tormenta real de día: de día se probó con datos de la madrugada corridos de hora.
-- Probarla en teléfonos reales: se revisó en Chromium con tamaño de celular, no en Safari ni en un iPhone.
+- Probarla en teléfonos reales: se revisó en Chromium y, el mapa, también en WebKit (el motor de Safari) en una computadora.
 
 ## Créditos
 

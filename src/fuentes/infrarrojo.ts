@@ -92,3 +92,16 @@ export function temperaturaIR(c: CampoIR, p: Punto, alturaM = 0): number | null 
   const t = c.temp[y * c.w + x]!;
   return Number.isNaN(t) ? null : t;
 }
+
+/** Si en el cuadrado de `radioKm` alrededor de Bell Ville nada es tan frío como una nube alta. Con huecos en la imagen, no se sabe: false. */
+export function sinNubesAltas(c: CampoIR, radioKm: number): boolean {
+  const [n, s, e, o] = [0, 180, 90, 270].map((r) => destino(BELL_VILLE, r, radioKm)) as [Punto, Punto, Punto, Punto];
+  const x0 = Math.floor(mercX(o.lon)) - c.x0, x1 = Math.floor(mercX(e.lon)) - c.x0, y0 = Math.floor(mercY(n.lat)) - c.y0, y1 = Math.floor(mercY(s.lat)) - c.y0;
+  let total = 0, tibios = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    total++;
+    // Los valores de afuera de la imagen y los NaN no cuentan como tibios
+    if (x >= 0 && y >= 0 && x < c.w && y < c.h && c.temp[y * c.w + x]! > -10) tibios++;
+  }
+  return tibios >= total * 0.99;
+}

@@ -2,10 +2,11 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import type { App } from '../app/app';
 import type { Cuadro } from '../app/historia';
+import baseJSON from '../geo/base.json';
+import pueblosJSON from '../geo/pueblos.json';
 import type { CampoIR } from '../fuentes/infrarrojo';
-import { mercX, mercY } from '../fuentes/infrarrojo';
+import { mercX, mercY, sinNubesAltas } from '../fuentes/infrarrojo';
 import type { Ventana } from '../fuentes/rayos';
-import { propia } from '../fuentes/red';
 import { COBERTURA_MINIMA, minutosVistos } from '../nucleo/estado';
 import { BELL_VILLE, aAngulos, aLatLon, aPlano, dePlano, nombreRumbo } from '../nucleo/geo';
 import type { NucleoSeguido } from '../nucleo/nucleos';
@@ -18,6 +19,12 @@ export const ALCANCES = [30, 110, 250] as const;
 type Linea = [number, number][];
 interface Base { rios: Linea[]; lagos: Linea[]; provincias: Linea[]; paises: Linea[]; costa: Linea[]; rutas: Linea[] }
 type Pueblo = [string, number, number, number, number];
+// Vienen dentro del programa: pedidos aparte, si fallaban, el mapa quedaba vacío
+const BASE = baseJSON as unknown as Base;
+const PUEBLOS = (pueblosJSON as Pueblo[]).sort((a, b) => b[3] - a[3]);
+
+/** El suelo, donde no hay nube alta: de noche y de día */
+const TIERRA_NOCHE: OKLCH = [0.27, 0.035, 240], TIERRA_DIA: OKLCH = [0.9, 0.045, 110];
 
 /** Lo que se dibuja: el presente o un cuadro de la animación */
 export interface Vista { t: number; ir: CampoIR | null; rayos: Ventana[]; sinRayos: boolean }
@@ -28,20 +35,13 @@ export class Mapa {
   cuadro: number | null = null;
   tocado: { e: number; n: number } | null = null;
   andando = false;
-  private static fondo: Promise<[Base, Pueblo[]]> | null = null;
-  private base: Base | null = null;
-  private pueblos: Pueblo[] = [];
   private reloj = 0;
   private firma = '';
   private fondos = new Map<string, HTMLCanvasElement>();
   private planos = new Map<Linea, Linea>();
 
   /** @param id del canvas; @param tiempos los de la animación que maneja este mapa */
-  constructor(private readonly app: App, private readonly id: string, private readonly tiempos: () => number[], private readonly alTerminar: 'ahora' | 'quedarse' = 'quedarse') {
-    Mapa.fondo ??= Promise.all([fetch(propia('geo/base.json')).then((r) => r.json()), fetch(propia('geo/pueblos.json')).then((r) => r.json())]) as Promise<[Base, Pueblo[]]>;
-    Mapa.fondo.then(([b, p]) => { this.base = b; this.pueblos = p; this.firma = ''; app.cambio(); })
-      .catch(() => { Mapa.fondo = null; /* sin líneas de fondo el mapa igual sirve: tiene círculos, norte y escala */ });
-  }
+  constructor(private readonly app: App, private readonly id: string, private readonly tiempos: () => number[], private readonly alTerminar: 'ahora' | 'quedarse' = 'quedarse') {}
 
   vista(ahora: number): Vista {
     const h = this.app.historia;
@@ -110,7 +110,7 @@ export class Mapa {
     const W = cv?.clientWidth ?? 0;
     if (!cv || !W) return;
     const dpr = Math.min(3, devicePixelRatio || 1);
-    const f = JSON.stringify([W, dpr, this.alcance, v.t, v.ir?.t, v.rayos.map((r) => [r.fin, r.celdas.length]), col.oscuro, this.tocado, nucleos.length, !!this.base, perfil.length]);
+    const f = JSON.stringify([W, dpr, this.alcance, v.t, v.ir?.t, v.rayos.map((r) => [r.fin, r.celdas.length]), col.oscuro, this.tocado, nucleos.length, perfil.length]);
     if (f === this.firma && cv.dataset.listo) return;
     this.firma = f;
     cv.dataset.listo = '1';
@@ -119,15 +119,14 @@ export class Mapa {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const al = this.alcance, e = W / 2 / al;
     const X = (x: number) => W / 2 + x * e, Y = (y: number) => W / 2 - y * e;
-    const tierra: OKLCH = col.oscuro ? [0.17, 0.03, 250] : [0.9, 0.045, 110];
+    const tierra = col.oscuro ? TIERRA_NOCHE : TIERRA_DIA;
     const tinta = col.oscuro ? css([0.96, 0.01, 220]) : css([0.2, 0.05, 255]), halo = col.oscuro ? css([0.14, 0.03, 255]) : css([0.95, 0.03, 110]);
     g.fillStyle = css(tierra);
     g.fillRect(0, 0, W, W);
     if (v.ir) g.drawImage(this.fondo(v.ir, Math.round(W), perfil, tSuelo, col.oscuro), 0, 0, W, W);
 
     // Límites, ríos y rutas
-    const trazos = (ls: Linea[] | undefined, color: string, ancho: number, raya: number[] = []) => {
-      if (!ls) return;
+    const trazos = (ls: Linea[], color: string, ancho: number, raya: number[] = []) => {
       g.strokeStyle = color; g.lineWidth = ancho; g.setLineDash(raya); g.lineJoin = 'round';
       g.beginPath();
       for (const l of ls) {
@@ -139,11 +138,11 @@ export class Mapa {
       g.setLineDash([]);
     };
     const tenue = (c: OKLCH, a: string) => css(c) + a;
-    trazos(this.base?.rutas, tenue(col.oscuro ? [0.75, 0.03, 90] : [0.35, 0.04, 90], '55'), 1);
-    trazos(this.base?.rios, tenue(col.oscuro ? [0.72, 0.09, 235] : [0.45, 0.11, 240], 'cc'), 1.3);
-    trazos(this.base?.lagos, tenue(col.oscuro ? [0.72, 0.09, 235] : [0.45, 0.11, 240], 'cc'), 1.3);
-    trazos(this.base?.provincias, tenue(col.oscuro ? [0.9, 0.01, 230] : [0.25, 0.04, 255], '99'), 1.2, [7, 4]);
-    trazos([...(this.base?.paises ?? []), ...(this.base?.costa ?? [])], tinta, 1.4);
+    trazos(BASE.rutas, tenue(col.oscuro ? [0.75, 0.03, 90] : [0.35, 0.04, 90], col.oscuro ? '99' : '77'), 1.2);
+    trazos(BASE.rios, tenue(col.oscuro ? [0.72, 0.09, 235] : [0.45, 0.11, 240], 'cc'), 1.3);
+    trazos(BASE.lagos, tenue(col.oscuro ? [0.72, 0.09, 235] : [0.45, 0.11, 240], 'cc'), 1.3);
+    trazos(BASE.provincias, tenue(col.oscuro ? [0.9, 0.01, 230] : [0.25, 0.04, 255], '99'), 1.2, [7, 4]);
+    trazos([...BASE.paises, ...BASE.costa], tinta, 1.4);
 
     // Rayos: primero los viejos. Cada marca es una celda del sensor, de unos 8 x 10 km
     const tam = Math.max(1, Math.min(9, 3.2 * e));
@@ -212,7 +211,7 @@ export class Mapa {
 
     // Localidades: de la más poblada a la más chica, las que entren sin pisarse
     const minimo = al === 30 ? 0 : al === 110 ? 6000 : 60000;
-    for (const [n, la, lo, pob] of [...this.pueblos].sort((a, b) => b[3] - a[3])) {
+    for (const [n, la, lo, pob] of PUEBLOS) {
       if (pob < minimo) continue;
       const q = aPlano({ lat: la, lon: lo }), x = X(q.e), y = Y(q.n);
       if (Math.abs(q.e) > al * 0.98 || Math.abs(q.n) > al * 0.98) continue;
@@ -294,7 +293,7 @@ export class Mapa {
 /** De noche, más clara cuanto más fría; de día, más oscura. */
 export function colorNube(t: number, oscuro: boolean): OKLCH {
   const k = lim((5 - t) / 80);
-  return oscuro ? mix([0.17, 0.03, 250], [0.58, 0.02, 245], k ** 1.25) : mix([0.9, 0.045, 110], [0.74, 0.05, 250], k ** 1.1);
+  return oscuro ? mix(TIERRA_NOCHE, [0.58, 0.02, 245], k ** 1.25) : mix(TIERRA_DIA, [0.74, 0.05, 250], k ** 1.1);
 }
 
 /** Cada celda del sensor una sola vez, con la hora de su actividad más nueva. Dos marcas a menos de 4 km son la misma celda. */
@@ -363,7 +362,7 @@ export function seccionMapa(app: App, m: Mapa, v: Vista, ahora: number, col: Col
   return html`<div class="cab"><h2>Visto desde arriba</h2>
       <p class="bajada">${!vistos ? (vivo && !app.rayos.v && !app.rayos.error ? 'Buscando rayos…' : 'No hay dato de rayos para mostrar en el mapa.')
         : a + b + c === 0 ? (v.sinRayos ? 'El dato de rayos está incompleto.' : `${mayuscula(lapso)} no se detectaron rayos a menos de ${con(100, 'km')}.`)
-        : html`Zonas con rayos ${lapso}: <b>${a}</b> a menos de 10 km, <b>${b}</b> entre 10 y 50, <b>${c}</b> entre 50 y 100. Cada zona es una celda del sensor, de unos 8 por 10 km.`}${vistos && sinVer >= 5 ? ` De ese rato faltan ver ${sinVer} minutos.` : ''}${viejo ? html` <b>No se sabe qué pasa ahora.</b>` : ''}</p></div>
+        : html`Zonas con rayos ${lapso}: <b>${a}</b> a menos de 10 km, <b>${b}</b> entre 10 y 50, <b>${c}</b> entre 50 y 100. Cada zona es una celda del sensor, de unos 8 por 10 km.`}${vistos && sinVer >= 5 ? ` De ese rato faltan ver ${sinVer} minutos.` : ''}${viejo ? html` <b>No se sabe qué pasa ahora.</b>` : ''}${vivo && v.ir && sinNubesAltas(v.ir, m.alcance) ? ` En la imagen de ${las(v.ir.t)} no se ven nubes altas: por eso el fondo es liso. Las bajas casi no se distinguen.` : ''}</p></div>
     <div class="escalas" role="group" aria-label="Alcance del mapa">${ALCANCES.map((k) => html`<button type="button" aria-pressed=${k === m.alcance} @click=${() => { m.alcance = k; m.tocado = null; app.cambio(); }}>${con(k, 'km')}</button>`)}</div>
     <div class="mapa"><canvas id="mapa" role="img" aria-label=${`Mapa de ${m.alcance} km alrededor de Bell Ville a ${las(v.t)}. ${a + b + c} zonas con rayos a menos de 100 km. Con las flechas se mide la distancia a un punto.`} tabindex="0" @click=${tocar} @keydown=${mover}></canvas>
       ${vivo ? nothing : html`<p class="cuando"><b>${horaLocal(v.t)}</b> ${edadTexto(v.t, ahora)}</p>`}

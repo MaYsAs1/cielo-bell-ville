@@ -4,7 +4,10 @@ import { distanciaKm, BELL_VILLE, dePlano } from '../src/nucleo/geo';
 import { evaluar, type EstadoAhora } from '../src/nucleo/estado';
 import { MIN } from '../src/nucleo/tiempo';
 import type { NucleoSeguido } from '../src/nucleo/nucleos';
-import { masNuevas } from '../src/ui/mapa';
+import base from '../src/geo/base.json';
+import pueblos from '../src/geo/pueblos.json';
+import { colores, contraste } from '../src/ui/color';
+import { colorNube, masNuevas } from '../src/ui/mapa';
 import { describirNucleo, listaNucleos, seContradicen, sinNucleos } from '../src/ui/seguimiento';
 import type { Ventana } from '../src/fuentes/rayos';
 
@@ -16,6 +19,22 @@ describe('mapa', () => {
     expect(r.map((q) => [q.e, q.fin / MIN])).toEqual([[20, 10], [40, 5], [-30, 0]]);
   });
   it('sin ventanas no inventa nada', () => expect(masNuevas([])).toEqual([]));
+});
+
+describe('fondo del mapa', () => {
+  const a30 = (l: [number, number][]) => l.some(([lon, lat]) => distanciaKm(BELL_VILLE, { lat, lon }) < 45);
+  it('de cerca siempre hay algo que ubique: río, ruta y pueblos', () => {
+    expect((base.rios as [number, number][][]).some(a30)).toBe(true);
+    expect((base.rutas as [number, number][][]).some(a30)).toBe(true);
+    expect(pueblos.filter((p) => distanciaKm(BELL_VILLE, { lat: p[1] as number, lon: p[2] as number }) < 30).map((p) => p[0])).toEqual(expect.arrayContaining(['Morrison', 'Ordóñez', 'Justiniano Posse']));
+  });
+  it('no se pide aparte: si el programa carga, el mapa está', () => {
+    expect(fs.readFileSync('src/ui/mapa.ts', 'utf8')).not.toMatch(/fetch\(|pedir\(/);
+  });
+  it('el suelo de noche no se confunde con el fondo de la página', () => {
+    const c = colores(-30, 0);
+    expect(contraste(colorNube(20, true), c.tinta.hondo)).toBeGreaterThan(1.2);
+  });
 });
 
 describe('repetición guardada', () => {
