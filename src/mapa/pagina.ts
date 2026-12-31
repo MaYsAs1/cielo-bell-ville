@@ -38,7 +38,7 @@ const icono = {
 };
 const dibujo = (que: keyof typeof icono) => html`<svg viewBox="0 0 24 24" aria-hidden="true">${icono[que]}</svg>`;
 
-interface Horas { id: string; v: number[]; /** Solo en los modelos */ corrida: Corrida | null; radar?: Radar; error: string | null; pidiendo: boolean; pedido: number; /** Horas anunciadas a las que todavía les faltan pedazos */ flojas: Set<number> }
+interface Horas { id: string; v: number[]; /** Solo en los modelos */ corrida: Corrida | null; radar?: Radar; error: string | null; pidiendo: boolean; /** Horas anunciadas a las que todavía les faltan pedazos */ flojas: Set<number> }
 /** Viento o isobaras que se están dibujando encima */
 interface Encima { capa: CapaModelo; t: number | null; error: string | null }
 /** Hasta cuántas horas publicadas para atrás se busca una completa */
@@ -65,6 +65,8 @@ export class PaginaMapa {
   private andando = false;
   private focos: { t: number | null; error: string | null; pidiendo: boolean } = { t: null, error: null, pidiendo: false };
   private readonly espera = new Espera();
+  /** Al volver a la página se pide en el momento, salvo que se haya pedido recién */
+  private readonly descanso = new Espera();
   private fallas = 0;
   private opacidad = 1;
   private escribir = 0;
@@ -232,7 +234,7 @@ export class PaginaMapa {
   private aplicarCapa(): void {
     const c = this.guia;
     this.lienzo?.ponerCapa(this.capa);
-    if (this.horas?.id !== c?.id) this.horas = c && { id: c.id, v: [], corrida: null, error: null, pidiendo: false, pedido: 0, flojas: new Set() };
+    if (this.horas?.id !== c?.id) this.horas = c && { id: c.id, v: [], corrida: null, error: null, pidiendo: false, flojas: new Set() };
     this.fallas = 0;
     if (!this.horas?.v.length) this.verEncima();
     this.verRayos();
@@ -242,6 +244,7 @@ export class PaginaMapa {
   /** Pide las horas publicadas, y si hay una más nueva la pone */
   actualizar(): void {
     this.espera.poner(CADA);
+    this.descanso.poner(30_000);
     void this.actualizarFocos();
     const c = this.guia, h = this.horas;
     if (!c || !h || h.pidiendo) return;
@@ -249,7 +252,6 @@ export class PaginaMapa {
       // Los pide la página, cada minuto
       if (this.app.rayos.error) void this.app.rayos.pedir();
       this.ponerHorasRayos(h);
-      h.pedido = reloj.ahora();
       return this.ver(this.t);
     }
     h.pidiendo = true;
@@ -259,7 +261,6 @@ export class PaginaMapa {
       h.v = v;
       h.flojas.clear(); // puede que ya estén
       h.error = null;
-      h.pedido = reloj.ahora();
       if (this.horas !== h) return;
       this.fallas = 0;
       if (this.elegida !== null && !v.includes(this.elegida)) this.elegida = null;
@@ -281,7 +282,7 @@ export class PaginaMapa {
 
   /** Cada tanto, y al volver a la página */
   latido(): void { if (this.lienzo && !document.hidden && this.espera.cumplida) this.actualizar(); }
-  volver(): void { if (this.lienzo && this.horas && reloj.ahora() - this.horas.pedido > 30_000) this.actualizar(); }
+  volver(): void { if (this.lienzo && this.descanso.cumplida) this.actualizar(); }
 
   private elegirHora(t: number): void {
     this.parar();

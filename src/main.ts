@@ -14,7 +14,7 @@ import { dibujarCorte } from './ui/corte';
 import { menu } from './ui/menu';
 import { mas, paginaAire, paginaModelos, paginaNormal, paginaRango, paginaSol, perdida, pronostico, tormentas, type Todo } from './ui/secciones';
 import { crearTrueno, pie } from './ui/trueno';
-import { cerrarWindy, paginaRadar } from './ui/windy';
+import { cerrarWindy, paginaRadar, volverWindy } from './ui/windy';
 import type { PaginaMapa } from './mapa/pagina';
 import './mapa/marco.css';
 
@@ -118,7 +118,7 @@ window.addEventListener('resize', app.cambio);
 void document.fonts.ready.then(app.cambio);
 setInterval(() => { app.latido(); mapa?.latido(); app.cambio(); }, 15_000);
 registrarPWA(() => trueno.midiendo || avisos.prendido);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { app.volver(); mapa?.volver(); app.cambio(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { app.volver(); mapa?.volver(); volverWindy(); app.cambio(); } });
 window.addEventListener('online', () => { for (const f of app.fuentes) if (f.error) void f.pedir(); });
 // Se tocó un aviso de rayos: a Tormentas
 try { navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data === 'tormentas') rutas.ir('tormentas'); }); } catch { /* marco aislado */ }
