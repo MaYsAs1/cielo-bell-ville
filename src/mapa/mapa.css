@@ -97,3 +97,9 @@
 .m-hoja-t:has(.m-pestanas) { padding-top: 0; border-bottom: 1px solid var(--linea) }
 .m-ahi-capa { margin-top: 8px; font-size: 1rem; line-height: 1.45 }
 .m-titulo .m-chico + .m-chico { margin-top: 2px }
+.m-ley.rayos-l { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; padding: 1px 0 5px }
+.rayos-l span { display: inline-flex; align-items: center; gap: 4px; font-weight: 620 }
+.rayos-l i { width: 11px; height: 11px; border-radius: 50%; outline: 1.5px solid #0b1016 }
+.m-ley .aparte { flex: none; display: flex; align-items: center; gap: 5px; margin-top: -3px }
+.m-ley .aparte i { width: 13px; height: 13px }
+.m-hoja p.m-que { padding: 6px 0 2px }

@@ -57,7 +57,8 @@ export const tormentas = ({ app, trueno, e, corte, ahora }: Todo) => html`<secti
     </div>
   </div>`;
 
-const RADAR_SMN = 'https://www.smn.gob.ar/radar', ALERTAS_SMN = 'https://www.smn.gob.ar/alertas';
+export const RADAR_SMN = 'https://www.smn.gob.ar/radar';
+const ALERTAS_SMN = 'https://www.smn.gob.ar/alertas';
 export const oficial = html`<h2>Servicio Meteorológico Nacional</h2>
   <p class="bajada">Es el único que emite alertas oficiales. Esta página no las copia ni las reemplaza: el SMN no permite leerlas en forma automática.</p>
   <p class="botones"><a class="chico" href=${ALERTAS_SMN} target="_blank" rel="noopener">Alertas del SMN</a><a class="chico" href=${RADAR_SMN} target="_blank" rel="noopener">Radar oficial del SMN</a></p>`;

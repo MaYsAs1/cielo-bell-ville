@@ -36,3 +36,6 @@ export const ALTURA_500: Escala = [[5100, '#5b3a9a'], [5300, '#4a74c9'], [5500, 
 /** Índice UV, con los cinco colores de la OMS */
 export const UV: Escala = [[0, '#4eb40000'], [0.5, '#4eb400'], [2.9, '#4eb400'], [3, '#f7e400'], [5.9, '#f7e400'], [6, '#f85900'], [7.9, '#f85900'], [8, '#d8001d'], [10.9, '#d8001d'], [11, '#6b49c8'], [14, '#6b49c8']];
 export const HUMEDAD: Escala = [[0, '#9a6a36'], [20, '#d0a566'], [40, '#ece2c0'], [60, '#b4dcc6'], [80, '#4fa7b8'], [100, '#1f4f9a']];
+
+/** Reflectividad del radar, con los colores de RainViewer: un salto por nivel, como en sus imágenes */
+export const RADAR: Escala = [[15, '#88ddee'], [20, '#00a3e0'], [25, '#0077aa'], [30, '#005588'], [34.9, '#004768'], [35, '#ffee00'], [40, '#ffaa00'], [45, '#ff7700'], [50, '#ee0000'], [55, '#990000'], [60, '#ff77ff'], [65, '#ffffff']];

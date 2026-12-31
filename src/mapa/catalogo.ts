@@ -1,9 +1,10 @@
 /** Todo lo que se puede poner en el mapa. Lo que cambia de una capa a otra está acá; cómo se dibuja, en lienzo.ts. */
 import { MIN } from '../nucleo/tiempo';
 import * as E from './escalas';
+import { SIN_RADAR } from './radar';
 import { AEROSOLES, INFRARROJO, LLUVIA_NASA, type Escala } from './escalas';
 
-export interface LeyendaEscala { tipo: 'escala'; unidad: string; escala: Escala; marcas: readonly number[]; log?: boolean; /** «o más» en la última marca */ yMas?: boolean }
+export interface LeyendaEscala { tipo: 'escala'; unidad: string; escala: Escala; marcas: readonly number[]; log?: boolean; /** «o más» en la última marca */ yMas?: boolean; /** Un color que no es de la escala */ aparte?: readonly [color: string, texto: string] }
 export type Leyenda =
   | LeyendaEscala
   | { tipo: 'muestras'; items: readonly (readonly [color: string, texto: string])[] };
@@ -56,7 +57,12 @@ export interface CapaModelo extends Comun {
   /** Tapa el fondo por completo */
   llena?: boolean;
 }
-export type Capa = CapaGibs | CapaModelo;
+/** Mosaicos de RainViewer */
+export interface CapaRadar extends Comun { clase: 'radar'; nivel: number; leyenda: LeyendaEscala }
+export type Capa = CapaGibs | CapaModelo | CapaRadar;
+/** Los rayos van siempre encima, pero si no hay otra capa la línea de tiempo es de ellos */
+export interface GuiaRayos { clase: 'rayos'; id: 'rayos'; nombre: string; nada?: undefined }
+export const RAYOS: GuiaRayos = { clase: 'rayos', id: 'rayos', nombre: 'Rayos' };
 
 const OM: Credito = { texto: 'Open-Meteo (CC BY 4.0)', url: 'https://open-meteo.com/en/licence' };
 const DE: Record<IdModelo, Credito> = {
@@ -68,7 +74,7 @@ const modelo = (id: string, m: IdModelo, variable: string, nombre: string, corto
   ({ id, clase: 'modelo', modelo: m, variable, nombre, corto, que, leyenda: { tipo: 'escala', ...l }, credito: [OM, DE[m]], ...o });
 const TEMP = { unidad: '°C', escala: E.TEMPERATURA, marcas: [-20, -10, 0, 10, 20, 30, 40] };
 
-export type IdPestana = 'satelite' | 'modelos' | 'encima';
+export type IdPestana = 'satelite' | 'modelos' | 'radar' | 'encima';
 export const GRUPOS: readonly { id: string; pestana: IdPestana; nombre: string; tiempo: 'observado' | 'pronosticado'; capas: readonly Capa[] }[] = [
   {
     id: 'satelite', pestana: 'satelite', nombre: 'Satélite', tiempo: 'observado', capas: [
@@ -155,13 +161,25 @@ export const GRUPOS: readonly { id: string; pestana: IdPestana; nombre: string; 
       modelo('viento-alto', 'ncep_gfs025', 'wind_speed_250hPa', 'Viento a 250 hPa', 'La corriente en chorro, a unos 10 km', 'Un viento fuerte en altura ayuda a que una tormenta se organice y dure.', { unidad: 'km/h', escala: E.VIENTO_ALTO, marcas: [0, 80, 160, 240, 300], yMas: true }, { factor: 3.6, flechas: true }),
     ],
   },
+  {
+    id: 'radar', pestana: 'radar', nombre: 'Radar regional', tiempo: 'observado', capas: [
+      {
+        id: 'radar', clase: 'radar', nombre: 'Radar regional', nivel: 7,
+        corto: 'Misiones, sur de Brasil y parte de Paraguay y Uruguay. No llega a Bell Ville',
+        que: 'Muestra dónde está lloviendo o cayendo granizo, según los radares que junta RainViewer. En gris, donde no hay ninguno: ahí puede estar lloviendo y no se ve.',
+        leyenda: { tipo: 'escala', unidad: 'dBZ', escala: E.RADAR, marcas: [15, 25, 35, 45, 55, 65], yMas: true, aparte: [SIN_RADAR, 'sin radar'] },
+        credito: [{ texto: 'Radar: RainViewer', url: 'https://www.rainviewer.com/' }],
+      },
+    ],
+  },
 ];
 export const CAPAS: readonly Capa[] = GRUPOS.flatMap((g) => g.capas);
 /** null: solo el fondo */
 export const capaDe = (id: string | null): Capa | null => CAPAS.find((c) => c.id === id) ?? null;
-export const tiempoDe = (id: string | null) => GRUPOS.find((g) => g.capas.some((c) => c.id === id))?.tiempo ?? null;
+export const tiempoDe = (id: string | null) => id === RAYOS.id ? 'observado' as const : GRUPOS.find((g) => g.capas.some((c) => c.id === id))?.tiempo ?? null;
 
 export const SOBRE = [
+  { id: 'rayos', nombre: 'Rayos', corto: 'Los de los últimos 30 minutos, vistos por el satélite GOES-19' },
   { id: 'ciudades', nombre: 'Ciudades', corto: 'Nombres y límites de provincias' },
   { id: 'circulos', nombre: 'Círculos de distancia', corto: 'A 10, 50 y 100 km de Bell Ville' },
   { id: 'viento', nombre: 'Viento', corto: 'Flechas a 10 metros. Pronóstico del ECMWF' },
@@ -176,4 +194,5 @@ export const FONDOS = [
 ] as const;
 export type IdFondo = (typeof FONDOS)[number]['id'];
 export const CREDITO_IGN: Credito = { texto: 'IGN Argentina', url: 'https://www.ign.gob.ar/AreaServicios/Argenmap/Introduccion' };
+export const CREDITO_RAYOS: Credito = { texto: 'rayos: NOAA, GOES-19', url: 'https://www.star.nesdis.noaa.gov/goes/' };
 export const CREDITO_FOCOS: Credito = { texto: 'focos: VIIRS, NASA FIRMS', url: 'https://www.earthdata.nasa.gov/data/tools/firms' };

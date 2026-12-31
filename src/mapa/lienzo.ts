@@ -5,12 +5,15 @@ import rutaWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import baseJSON from '../geo/base.json';
 import pueblosJSON from '../geo/pueblos.json';
 import regionJSON from '../geo/regional.json';
+import { RADIO_MAPA_KM } from '../fuentes/rayos';
 import { BELL_VILLE, destino, type Punto } from '../nucleo/geo';
 import { FONDOS, capaDe, type Capa, type IdFondo, type IdSobre } from './catalogo';
 import { Z_MAX, Z_MIN } from './estado';
 import { urlFocos } from './gibs';
 import { piezaModelo, protocoloModelo, seguirVista } from './modelos';
 import { olvidar, pieza, protocolo, registro, type Caja } from './mosaicos';
+import { COBERTURA, olvidarCobertura, protocoloCobertura, urlCobertura } from './radar';
+import { TRAMOS } from './rayos';
 import { DE_PISTA, Pista, type Cuadro, type Hora } from './pista';
 
 type Linea = [number, number][];
@@ -21,6 +24,7 @@ const PUEBLOS = pueblosJSON as unknown as [string, number, number, number, numbe
 ml.setWorkerUrl(new URL(rutaWorker, location.href).href);
 ml.addProtocol('pieza', protocolo);
 ml.addProtocol('modelo', protocoloModelo);
+ml.addProtocol('cobertura', protocoloCobertura);
 
 /** MapLibre dibuja las letras con las de la página: familia y grosor */
 const LETRA = ['Archivo', 'SemiBold'], LETRA_FINA = ['Archivo', 'Medium'];
@@ -80,6 +84,8 @@ export class Lienzo {
           ]) },
           casa: { type: 'geojson', data: punto(BELL_VILLE, { n: 'Bell Ville' }) },
           circulos: { type: 'geojson', data: juntas([10, 50, 100].flatMap((km) => [lineas([circulo(BELL_VILLE, km)]), punto(destino(BELL_VILLE, 0, km), { n: `${km} km` })])) },
+          rayos: { type: 'geojson', data: vacia },
+          alcance: { type: 'geojson', data: juntas([lineas([circulo(BELL_VILLE, RADIO_MAPA_KM, 180)])]) },
           marcas: { type: 'geojson', data: vacia },
         },
         layers: [{ id: 'suelo', type: 'background' }, ...PISOS.map((id) => ({ id, type: 'background' as const, layout: { visibility: 'none' as const } }))],
@@ -100,7 +106,7 @@ export class Lienzo {
     // Cada imagen que falla ya quedó anotada en su registro
     this.mapa.on('error', () => {});
     this.mapa.on('sourcedata', (e) => { if (e.sourceId?.startsWith(DE_PISTA)) this.revisar(); });
-    this.mapa.on('idle', () => { this.revisar(); if (this.capa?.nada) this.avisar(); });
+    this.mapa.on('idle', () => { this.revisar(); if (this.capa?.nada || this.capa?.clase === 'radar') this.avisar(); });
     this.mapa.on('zoomend', () => { if (this.ultimaFlecha) this.trazar('flechas', this.temas.flechas, this.ultimaFlecha); });
   }
 
@@ -129,6 +135,13 @@ export class Lienzo {
     });
     this.poner('piso-letras', { id: 'casa-punto', type: 'circle', source: 'casa', paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': '#0b1016', 'circle-stroke-width': 2.5 } });
     this.poner('piso-letras', { id: 'casa-texto', type: 'symbol', source: 'casa', layout: { 'text-field': ['get', 'n'], 'text-font': ['Archivo', 'Bold'], 'text-size': 15, 'text-anchor': 'left', 'text-offset': [0.75, 0], 'text-allow-overlap': true, 'text-ignore-placement': false, 'symbol-sort-key': -1 }, paint: texto });
+
+    this.poner('piso-rayos', { id: 'r-alcance', type: 'line', source: 'alcance', paint: { 'line-color': t.linea, 'line-width': 1.2, 'line-dasharray': [2, 4], 'line-opacity': 0.8 } });
+    this.poner('piso-rayos', { id: 'r-alcance-texto', type: 'symbol', source: 'alcance', layout: { 'text-field': 'hasta acá se buscan rayos', 'symbol-placement': 'line', 'symbol-spacing': 300, 'text-allow-overlap': true, 'text-font': LETRA_FINA, 'text-size': 12.5 }, paint: texto });
+    this.poner('piso-rayos', {
+      id: 'r-punto', type: 'circle', source: 'rayos', layout: { 'circle-sort-key': ['-', 0, ['get', 'tramo']] },
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 1.3, 5, 2.3, 7, 4, 9, 6], 'circle-color': ['match', ['get', 'tramo'], 0, TRAMOS[0].color, 1, TRAMOS[1].color, TRAMOS[2].color], 'circle-stroke-color': '#0b1016', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 4, 0.6, 7, 1.4] },
+    });
 
     const marca = (id: string, q: string, paint: ml.CircleLayerSpecification['paint']) => this.mapa.addLayer({ id, type: 'circle', source: 'marcas', filter: ['==', ['get', 'que'], q], paint: paint! });
     this.mapa.addLayer({ id: 'm-zona', type: 'line', source: 'marcas', filter: ['==', ['get', 'que'], 'zona'], paint: { 'line-color': '#4da3ff', 'line-width': 1.5 } });
@@ -169,7 +182,7 @@ export class Lienzo {
   get sinFondo(): boolean { const r = registro('ign'); return !r.bien && r.mal > 1; }
 
   /** Lo propio se lee distinto sobre un satélite, casi siempre oscuro, que sobre un mapa de colores */
-  private get tinta() { return TINTAS[this.capa?.clase === 'gibs' ? 'oscuro' : this.capa?.llena ? 'claro' : this.fondo]; }
+  private get tinta() { return TINTAS[this.capa?.clase === 'gibs' ? 'oscuro' : this.capa?.clase === 'modelo' && this.capa.llena ? 'claro' : this.fondo]; }
 
   private tintas(): void {
     const m = this.mapa, t = this.tinta, tapado = this.capa !== null || this.sinFondo;
@@ -177,7 +190,8 @@ export class Lienzo {
     m.setPaintProperty('l-agua', 'line-color', t.agua);
     m.setPaintProperty('c-halo', 'line-color', t.halo);
     m.setPaintProperty('c-linea', 'line-color', t.letra);
-    for (const l of ['c-texto', 'n-texto', 'casa-texto']) { m.setPaintProperty(l, 'text-color', t.letra); m.setPaintProperty(l, 'text-halo-color', t.halo); }
+    m.setPaintProperty('r-alcance', 'line-color', t.linea);
+    for (const l of ['c-texto', 'n-texto', 'casa-texto', 'r-alcance-texto']) { m.setPaintProperty(l, 'text-color', t.letra); m.setPaintProperty(l, 'text-halo-color', t.halo); }
     m.setPaintProperty('n-punto', 'circle-color', t.letra);
     m.setPaintProperty('n-punto', 'circle-stroke-color', t.halo);
     // El fondo del IGN ya trae sus límites y sus nombres
@@ -185,6 +199,7 @@ export class Lienzo {
     ver(['l-ruta', 'l-agua', 'l-provincia', 'l-pais', 'l-costa'], tapado);
     ver(['n-punto', 'n-texto'], tapado && this.sobre.has('ciudades'));
     ver(['c-halo', 'c-linea', 'c-texto'], this.sobre.has('circulos'));
+    ver(['r-alcance', 'r-alcance-texto', 'r-punto'], this.sobre.has('rayos'));
     for (const l of m.getStyle().layers) if (l.type === 'line' && l.id.startsWith(DE_PISTA)) m.setPaintProperty(l.id, 'line-color', l.id.endsWith('halo') ? t.halo : t.letra);
       else if (l.type === 'symbol' && l.id.startsWith(DE_PISTA)) { m.setPaintProperty(l.id, 'text-color', t.letra); m.setPaintProperty(l.id, 'text-halo-color', t.halo); }
   }
@@ -197,6 +212,7 @@ export class Lienzo {
       if (c?.id === this.capa?.id) return;
       this.principal.vaciar();
       this.capa = c;
+      this.armarCobertura();
       this.tintas();
     });
   }
@@ -204,9 +220,21 @@ export class Lienzo {
   private armarPrincipal(fuente: string, url: string): string[] {
     const c = this.capa!;
     if (c.nada) registro(fuente).manchas = [];
-    this.mapa.addSource(fuente, c.clase === 'gibs' ? { type: 'raster', tiles: [pieza(fuente, url)], tileSize: 256, maxzoom: c.nivel } : { type: 'raster', tiles: [piezaModelo(fuente, url)], tileSize: 512, maxzoom: Z_MAX });
+    this.mapa.addSource(fuente, c.clase !== 'modelo' ? { type: 'raster', tiles: [pieza(fuente, url)], tileSize: 256, maxzoom: c.nivel } : { type: 'raster', tiles: [piezaModelo(fuente, url)], tileSize: 512, maxzoom: Z_MAX });
     this.poner('piso-principal', { id: fuente, type: 'raster', source: fuente, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 0 }, 'raster-fade-duration': 0 } });
     return [fuente];
+  }
+
+  /** En gris, donde no hay ningún radar. No cambia con la hora. */
+  private armarCobertura(): void {
+    const m = this.mapa;
+    if (m.getLayer(COBERTURA)) m.removeLayer(COBERTURA);
+    if (m.getSource(COBERTURA)) m.removeSource(COBERTURA);
+    olvidarCobertura();
+    if (this.capa?.clase !== 'radar') return;
+    m.addSource(COBERTURA, { type: 'raster', tiles: [urlCobertura], tileSize: 256, maxzoom: this.capa.nivel });
+    this.poner('piso-lineas', { id: COBERTURA, type: 'raster', source: COBERTURA, paint: { 'raster-fade-duration': 0 } });
+    m.moveLayer(COBERTURA, 'piso-principal');
   }
 
   mostrar(h: Hora, conservar: readonly string[] = []): void { this.cuando(() => { if (this.capa) { this.principal.mostrar(h, conservar); this.revisar(); } }); }
@@ -222,6 +250,7 @@ export class Lienzo {
     this.cuando(() => {
       for (const p of [this.principal, this.trazos.flechas, this.trazos.curvas]) if (p.visto?.registro.mal || p.esperando) p.reintentar();
       if (this.sinFondo) this.armarFondo();
+      if (registro(COBERTURA).mal) this.armarCobertura();
     });
   }
 
@@ -294,6 +323,11 @@ export class Lienzo {
     if (this.mapa.getSource('focos')) return;
     this.mapa.addSource('focos', { type: 'raster', tiles: [pieza('focos', urlFocos(this.dia!))], tileSize: 512, maxzoom: 10 });
     this.poner('piso-datos', { id: 'focos', type: 'raster', source: 'focos', paint: { 'raster-fade-duration': 0 } });
+  }
+
+  /** null: no se muestran */
+  ponerRayos(xs: readonly (Punto & { tramo: number })[] | null): void {
+    this.cuando(() => (this.mapa.getSource('rayos') as ml.GeoJSONSource).setData(juntas((xs ?? []).map((q) => punto(q, { tramo: q.tramo })))));
   }
 
   marcar(o: { yo: (Punto & { error: number }) | null; tocado: Punto | null }): void {

@@ -2,23 +2,28 @@
 import { html, nothing, svg, type TemplateResult } from 'lit-html';
 import type { App } from '../app/app';
 import { Espera } from '../app/fuente';
+import { ratoVivo, type Rato } from '../app/historia';
 import type { Rutas } from '../app/rutas';
 import { nombreTiempo } from '../fuentes/openmeteo';
 import { mensajeDe } from '../fuentes/red';
 import { alturaSol } from '../nucleo/astro';
 import { BELL_VILLE, distanciaKm, nombreRumbo, rumbo, type Punto } from '../nucleo/geo';
-import { DIA, MIN, claveDia, edadTexto, esViejo, faltaTexto, fechaCorta, horaConDia, lasHoras, reloj } from '../nucleo/tiempo';
+import { DIA, MIN, claveDia, edadTexto, esViejo, faltaTexto, fechaCorta, horaConDia, horaLocal, lasHoras, reloj } from '../nucleo/tiempo';
 import { con, minuscula, num, procedencia, valor } from '../ui/piezas';
-import { CREDITO_FOCOS, CREDITO_IGN, FONDOS, GRUPOS, MODELOS, SOBRE, capaDe, tiempoDe, type Capa, type CapaModelo, type Credito, type IdFondo, type IdPestana, type IdSobre } from './catalogo';
+import { RADAR_SMN } from '../ui/secciones';
+import { RADIO_MAPA_KM } from '../fuentes/rayos';
+import { CREDITO_FOCOS, CREDITO_IGN, CREDITO_RAYOS, FONDOS, GRUPOS, MODELOS, RAYOS, SOBRE, capaDe, tiempoDe, type GuiaRayos, type Capa, type CapaModelo, type Credito, type IdFondo, type IdPestana, type IdSobre } from './catalogo';
 import { INICIAL, escribirConsulta, leerConsulta, type EstadoMapa } from './estado';
 import { pedirDiaFocos, pedirHoras, urlGibs } from './gibs';
-import { cifra, leyenda } from './leyenda';
+import { cifra, leyenda, leyendaRayos } from './leyenda';
 import { Lienzo, type Trazo } from './lienzo';
 import { linea } from './linea';
 import { CORRIDA_VIEJA, horasDe, masCercana, pedirCorrida, urlModelo, valorEn, type Corrida } from './modelos';
 import { hayAlgo, registro } from './mosaicos';
 import { pasadaDe } from './pasada';
 import { pedirPunto, type ValoresPunto } from './punto';
+import { COBERTURA, pedirRadar, urlRadar, type Radar } from './radar';
+import { enElMapa } from './rayos';
 import './mapa.css';
 
 const CADA = 5 * MIN, GUARDADO = 'mapa-2';
@@ -33,10 +38,10 @@ const icono = {
 };
 const dibujo = (que: keyof typeof icono) => html`<svg viewBox="0 0 24 24" aria-hidden="true">${icono[que]}</svg>`;
 
-interface Horas { id: string; v: number[]; /** Solo en los modelos */ corrida: Corrida | null; error: string | null; pidiendo: boolean; pedido: number }
+interface Horas { id: string; v: number[]; /** Solo en los modelos */ corrida: Corrida | null; radar?: Radar; error: string | null; pidiendo: boolean; pedido: number }
 /** Viento o isobaras que se están dibujando encima */
 interface Encima { capa: CapaModelo; t: number | null; error: string | null }
-const PESTANAS: readonly (readonly [IdPestana, string])[] = [['satelite', 'Satélite'], ['modelos', 'Modelos'], ['encima', 'Encima']];
+const PESTANAS: readonly (readonly [IdPestana, string])[] = [['satelite', 'Satélite'], ['modelos', 'Modelos'], ['radar', 'Radar'], ['encima', 'Encima']];
 const pestanaDe = (id: string | null): IdPestana => GRUPOS.find((g) => g.capas.some((c) => c.id === id))?.pestana ?? 'encima';
 /** Lo que se dibuja con las superposiciones: las mismas variables que las capas de viento y presión del ECMWF */
 const VIENTO = capaDe('viento-suelo') as CapaModelo, ISOBARAS = capaDe('presion') as CapaModelo;
@@ -64,6 +69,9 @@ export class PaginaMapa {
   private sinFondo = false;
   private pestana: IdPestana = 'satelite';
   private encima: Record<Trazo, Encima | null> = { flechas: null, curvas: null };
+  /** Los rayos que se están dibujando. `futuro`: la hora que se mira todavía no pasó */
+  private rayos: { clave: string; futuro: boolean; rato: Rato | null } = { clave: '', futuro: false, rato: null };
+  private demora = 0;
 
   constructor(private readonly app: App, private readonly rutas: Rutas) {}
 
@@ -71,7 +79,7 @@ export class PaginaMapa {
 
   /** Se llama en cada dibujo con la página del mapa a la vista */
   montar(caja: HTMLElement): void {
-    if (this.lienzo && this.lienzo.mapa.getContainer() === caja) return;
+    if (this.lienzo && this.lienzo.mapa.getContainer() === caja) return this.alDia();
     this.desmontar();
     let guardado: EstadoMapa | null = null;
     try { guardado = leerConsulta(localStorage.getItem(GUARDADO) ?? ''); } catch { /* modo privado */ }
@@ -101,6 +109,8 @@ export class PaginaMapa {
   desmontar(): void {
     if (!this.lienzo) return;
     this.andando = false;
+    clearTimeout(this.demora);
+    this.rayos = { clave: '', futuro: false, rato: null };
     this.tocado?.corte.abort();
     this.tocado = null;
     this.panel = null;
@@ -125,7 +135,7 @@ export class PaginaMapa {
 
   private get capa(): Capa | null { return capaDe(this.e.capa); }
   /** De quién son las horas de la línea de tiempo: de la capa, o de lo que haya encima si no hay capa */
-  private get guia(): Capa | null { return this.capa ?? (this.e.sobre.has('viento') ? VIENTO : this.e.sobre.has('isobaras') ? ISOBARAS : null); }
+  private get guia(): Capa | GuiaRayos | null { return this.capa ?? (this.e.sobre.has('rayos') ? RAYOS : this.e.sobre.has('viento') ? VIENTO : this.e.sobre.has('isobaras') ? ISOBARAS : null); }
   /** Lo más parecido a «ahora»: en lo observado, lo último; en un pronóstico, la hora más cercana */
   private get deAhora(): number | null {
     const v = this.horas?.v ?? [];
@@ -134,13 +144,52 @@ export class PaginaMapa {
   private get t(): number | null { return this.elegida ?? this.deAhora; }
   private url(t: number): string | null {
     const c = this.capa, h = this.horas;
-    return !c ? null : c.clase === 'gibs' ? urlGibs(c, t) : h?.corrida ? urlModelo(h.corrida, c.variable, t, '&color_blend=true') : null;
+    return !c ? null : c.clase === 'gibs' ? urlGibs(c, t) : c.clase === 'radar' ? h?.radar ? urlRadar(h.radar, t) : null : h?.corrida ? urlModelo(h.corrida, c.variable, t, '&color_blend=true') : null;
   }
   /** Pone esa hora en el mapa, con todo lo que va encima */
   private ver(t: number | null, conservar: readonly string[] = []): void {
     const url = t === null ? null : this.url(t);
     if (url) this.lienzo?.mostrar({ t: t!, url }, conservar);
     this.verEncima();
+    this.verRayos();
+  }
+
+  /* ---------------- Rayos ---------------- */
+
+  /** Con un dato nuevo de rayos, o al pasar un minuto, se vuelven a pintar */
+  private alDia(): void {
+    if (this.guia?.clase === 'rayos' && this.horas) this.ponerHorasRayos(this.horas);
+    this.verRayos();
+  }
+
+  /** Cada 5 minutos en las últimas 2 horas, y al final el último dato */
+  private ponerHorasRayos(h: Horas): void {
+    const d = this.app.rayos.v, paso = 5 * MIN;
+    h.error = d ? null : this.app.rayos.error;
+    if (!d || h.v.at(-1) === d.fin) return;
+    h.v = [...Array.from({ length: 24 }, (_, k) => (Math.floor((d.fin - 2 * MIN) / paso) - 23 + k) * paso), d.fin];
+    if (this.elegida !== null && !h.v.includes(this.elegida)) this.elegida = null;
+  }
+
+  /** En la animación, cada cuadro lleva solo sus 5 minutos: con 30 serían unos 14 MB */
+  private ratoDe(t: number | null): Rato {
+    const f = this.app.rayos;
+    return t === null ? ratoVivo(f.v, f.error, f.pidiendo, reloj.ahora()) : this.app.historia.en(t, this.andando ? 5 : 30);
+  }
+
+  private verRayos(): void {
+    const l = this.lienzo, t = this.elegida, ahora = reloj.ahora();
+    if (!l) return;
+    if (!this.e.sobre.has('rayos')) { if (this.rayos.clave) { this.rayos = { clave: '', futuro: false, rato: null }; l.ponerRayos(null); } return; }
+    const futuro = t !== null && t > ahora + MIN, rato = futuro ? null : this.ratoDe(t), ref = t ?? ahora;
+    if (rato?.cargando && t !== null && !this.andando) {
+      // Al arrastrar la línea de tiempo se pasa por muchas horas: se baja la que queda
+      clearTimeout(this.demora);
+      this.demora = window.setTimeout(() => { if (this.elegida === t) void this.app.historia.pedir(t); }, 350);
+    }
+    const clave = `${t}|${Math.floor(ref / MIN)}|${rato?.fin}|${rato?.ventanas.map((w) => w.celdas.length + (w.lejos?.length ?? 0)).join()}`;
+    if (clave !== this.rayos.clave) l.ponerRayos(rato && enElMapa(rato.ventanas, ref));
+    this.rayos = { clave, futuro, rato };
   }
 
   /** Viento e isobaras: a la hora de lo que se está mirando, o a la de ahora */
@@ -175,6 +224,7 @@ export class PaginaMapa {
     if (this.horas?.id !== c?.id) this.horas = c && { id: c.id, v: [], corrida: null, error: null, pidiendo: false, pedido: 0 };
     this.fallas = 0;
     if (!this.horas?.v.length) this.verEncima();
+    this.verRayos();
     this.actualizar();
   }
 
@@ -184,10 +234,17 @@ export class PaginaMapa {
     void this.actualizarFocos();
     const c = this.guia, h = this.horas;
     if (!c || !h || h.pidiendo) return;
+    if (c.clase === 'rayos') {
+      // Los pide la página, cada minuto
+      if (this.app.rayos.error) void this.app.rayos.pedir();
+      this.ponerHorasRayos(h);
+      h.pedido = reloj.ahora();
+      return this.ver(this.t);
+    }
     h.pidiendo = true;
     this.app.cambio();
     const ahora = reloj.ahora();
-    (c.clase === 'gibs' ? pedirHoras(c, ahora) : pedirCorrida(c.modelo, ahora).then((r) => { const v = horasDe(r, c.variable, ahora); h.corrida = r; return v; })).then((v) => {
+    (c.clase === 'gibs' ? pedirHoras(c, ahora) : c.clase === 'radar' ? pedirRadar().then((r) => { h.radar = r; return r.horas.map((x) => x.t); }) : pedirCorrida(c.modelo, ahora).then((r) => { const v = horasDe(r, c.variable, ahora); h.corrida = r; return v; })).then((v) => {
       h.v = v;
       h.error = null;
       h.pedido = reloj.ahora();
@@ -228,7 +285,7 @@ export class PaginaMapa {
     this.lienzo?.ponerSobre(s);
     if (id === 'focos' && si) void this.actualizarFocos();
     // Sin capa principal, la línea de tiempo es de lo que haya encima
-    if (this.horas?.id !== this.guia?.id) { this.parar(); this.elegida = null; this.aplicarCapa(); } else this.verEncima();
+    if (this.horas?.id !== this.guia?.id) { this.parar(); this.elegida = null; this.aplicarCapa(); } else { this.verEncima(); this.verRayos(); }
   }
 
   private ponerFondo(f: IdFondo): void { this.poner({ fondo: f }); this.lienzo?.ponerFondo(f); }
@@ -248,11 +305,13 @@ export class PaginaMapa {
     this.andando = true;
     const desde = this.elegida, pasada = pasadaDe(h.v, this.guia!.clase === 'modelo' ? this.t : null), urls = pasada.map((t) => this.url(t));
     // Lo que manda cuándo pasar al siguiente: la capa, o lo que haya encima si no hay capa
-    const listo = (k: number) => (urls[k] ? l.cuadro(urls[k])?.listo : !l.trazo('flechas').esperando && !l.trazo('curvas').esperando);
+    const conRayos = this.e.sobre.has('rayos') && !this.app.ahorro, yaPaso = (t: number) => t <= reloj.ahora();
+    const listo = (k: number) => (urls[k] ? l.cuadro(urls[k])?.listo : !l.trazo('flechas').esperando && !l.trazo('curvas').esperando) && !(conRayos && yaPaso(pasada[k]!) && this.app.historia.en(pasada[k]!, 5).cargando);
     this.app.cambio();
     for (const [k, t] of pasada.entries()) {
       // Este y los dos que siguen: bajar todos juntos demora el primero
       for (const x of [k, k + 1, k + 2]) if (urls[x]) l.preparar({ t: pasada[x]!, url: urls[x] });
+      if (conRayos) for (const x of [k, k + 1, k + 2]) if (pasada[x] && yaPaso(pasada[x])) void this.app.historia.pedir(pasada[x], 5);
       if (!urls[k]) { this.elegida = t; this.ver(t); }
       const tope = performance.now() + 9000;
       while (this.andando && !listo(k) && performance.now() < tope) await new Promise((s) => setTimeout(s, 60));
@@ -348,6 +407,11 @@ export class PaginaMapa {
   private estadoCapa(ahora: number): { hora: TemplateResult | string; falla: string | null; nota: string | null; corrida?: TemplateResult } {
     const c = this.guia, h = this.horas, l = this.lienzo, v = (this.capa ? l?.visto : l?.trazo(this.e.sobre.has('viento') ? 'flechas' : 'curvas').visto) ?? null;
     if (!c || !h) return { hora: '', falla: null, nota: null };
+    if (c.clase === 'rayos') {
+      const r = this.rayos.rato;
+      if (!r?.fin) return { hora: r?.cargando ? 'Buscando los últimos…' : '', falla: r?.cargando ? null : `Falta el dato de rayos: no se sabe si hubo. ${r?.motivo ?? ''}`, nota: null };
+      return { hora: html`${horaConDia(r.fin, ahora)}, ${edadTexto(r.fin, ahora)}`, falla: null, nota: this.textoRayos(r) };
+    }
     const r = v?.registro, real = v ? r?.real ?? v.t : null;
     const roto = v && r && !r.bien && r.mal > 0;
     const partes = v && r && r.bien > 0 && r.mal > 0;
@@ -356,6 +420,7 @@ export class PaginaMapa {
     if (v && r && !r.bien && !r.mal && r.vacias > 0) nota = 'La fuente no tiene imagen para esta zona a esta hora.';
     else if (v && real !== null && c.clase === 'gibs' && c.deDia && alturaSol(real, { lat: this.e.lat, lon: this.e.lon }) < 2) nota = 'A esa hora era de noche acá, y esta capa necesita sol. De noche sirven el infrarrojo y el color natural.';
     else if (c.id === 'uv' && real !== null && alturaSol(real, { lat: this.e.lat, lon: this.e.lon }) < 0) nota = 'A esa hora es de noche acá y el índice es 0. Corré la línea de tiempo hasta el mediodía.';
+    else if (c.clase === 'radar' && v?.listo) nota = registro(COBERTURA).mal ? 'No llegó el mapa de cobertura: que no haya colores no quiere decir que no llueva.' : !hayAlgo(registro(COBERTURA), l!.vista) ? 'Ningún radar de esta red ve esta zona: no se sabe si llueve.' : 'Esta red no llega a Bell Ville. En gris, donde no hay radar.';
     else if (c.nada && this.capa && v?.listo && r?.bien && !r.mal && !hayAlgo(r, l!.vista)) nota = c.nada;
     if (real === null || roto) return { hora: falla ? '' : 'Buscando la última…', falla, nota };
     if (c.clase === 'modelo') {
@@ -363,7 +428,7 @@ export class PaginaMapa {
       return { hora: html`${horaConDia(real, ahora)}, ${real <= ahora ? 'la hora que corre' : faltaTexto(real, ahora)}`, falla, nota, corrida: h.corrida
         ? html`${MODELOS[c.modelo].nombre}, calculado con los datos de ${lasHoras(h.corrida.salida, ahora)}${viejo ? html` <strong class="viejo">Corrida de ${edadTexto(h.corrida.salida, ahora)}</strong>` : nothing}` : undefined };
     }
-    const dia = c.cada === 'dia';
+    const dia = c.clase === 'gibs' && c.cada === 'dia';
     const medio = real + 12 * 60 * MIN, dias = Math.round((Date.parse(claveDia(ahora)) - Date.parse(claveDia(medio))) / DIA);
     const hora = dia ? html`día ${fechaCorta(medio)} entero${dias > 0 ? html` <strong class="viejo">Dato de ${dias === 1 ? 'ayer' : `hace ${dias} días`}</strong>` : nothing}` : html`${horaConDia(real, ahora)}${this.elegida !== null || !esViejo(real, ahora) ? `, ${edadTexto(real, ahora)}` : nothing}
       ${this.elegida === null && esViejo(real, ahora) ? html`<strong class="viejo">Dato de ${edadTexto(real, ahora)}</strong>` : nothing}`;
@@ -379,13 +444,14 @@ export class PaginaMapa {
       ${this.sinMapa ? html`<div class="m-roto"><p>${this.sinMapa}</p><p class="mas-links"><a href=${this.rutas.href('ahora')}>Ir a Ahora</a></p></div>` : html`
       <div class="m-arriba">
         <div class="m-titulo" aria-live="polite">
-          <p class="m-nombre">${this.capa ? this.capa.nombre : c ? [this.e.sobre.has('viento') ? 'Viento' : '', this.e.sobre.has('isobaras') ? 'Isobaras' : ''].filter(Boolean).join(' e ').replace('e I', 'e i') : 'Solo el mapa'}</p>
+          <p class="m-nombre">${this.capa ? this.capa.nombre : c?.clase === 'rayos' ? c.nombre : c ? [this.e.sobre.has('viento') ? 'Viento' : '', this.e.sobre.has('isobaras') ? 'Isobaras' : ''].filter(Boolean).join(' e ').replace('e I', 'e i') : 'Solo el mapa'}</p>
           ${c ? html`<p class="m-hora">${est.hora && typeof est.hora !== 'string' ? html`<span class="m-tipo ${tiempo}">${tiempo === 'observado' ? 'Observado' : 'Pronosticado'}</span> ` : nothing}${est.hora}</p>` : nothing}
           ${est.corrida ? html`<p class="m-chico">${est.corrida}</p>` : nothing}
-          ${this.renglonEncima(ahora)}
+          ${this.renglonEncima(ahora)}${this.renglonRayos(ahora)}
           ${cargando && l?.visto && t !== null ? html`<p class="m-chico">Cargando ${horaConDia(t, ahora)}…</p>` : nothing}
           ${est.falla ? html`<p class="m-falla">${est.falla} <button type="button" class="enlace" @click=${() => { this.lienzo?.reintentar(); this.actualizar(); }}>Reintentar</button></p>` : nothing}
           ${est.nota ? html`<p class="m-chico">${est.nota}</p>` : nothing}
+          ${c?.clase === 'radar' && est.nota && !this.andando && !hayAlgo(registro(COBERTURA), l!.vista) ? html`<button type="button" class="enlace" @click=${() => l?.mapa.flyTo({ center: [-59, -30], zoom: 4 })}>Ver dónde hay radar</button>` : nothing}
           ${this.elegida !== null && !this.andando ? html`<button type="button" class="enlace" @click=${() => this.elegirHora(this.deAhora!)}>${deModelo ? 'Volver a ahora' : 'Volver a lo último'}</button>` : nothing}
         </div>
         ${this.aviso ? html`<p class="m-suelto" role="status">${this.aviso}</p>` : nothing}
@@ -399,10 +465,10 @@ export class PaginaMapa {
       </div>
       ${this.panel === 'capas' ? this.hojaCapas(ahora) : this.panel === 'punto' && this.tocado ? this.hojaPunto(ahora) : nothing}
       <div class="m-abajo">
-        ${this.capa ? leyenda(this.capa.leyenda, this.capa.nombre) : nothing}
+        ${this.capa ? leyenda(this.capa.leyenda, this.capa.nombre) : nothing}${this.e.sobre.has('rayos') ? leyendaRayos() : nothing}
         ${c && h && h.v.length > 1 && t !== null ? html`<div class="m-tiempo">
           <button type="button" class="m-andar" aria-label=${this.andando ? 'Parar' : 'Ver la animación'} @click=${() => (this.andando ? this.parar() : void this.andar())}>${dibujo(this.andando ? 'parar' : 'andar')}</button>
-          ${linea({ tiempo: tiempo!, horas: h.v, t, ahora, elegir: (x) => this.elegirHora(x), afuera: () => this.decir(tiempo === 'observado' ? 'El satélite no ve el futuro. Para lo que viene, elegí un modelo en Capas.' : 'Esto es un pronóstico. Para lo que ya pasó, elegí un satélite en Capas.') })}</div>` : nothing}
+          ${linea({ tiempo: tiempo!, horas: h.v, t, ahora, elegir: (x) => this.elegirHora(x), afuera: () => this.decir(tiempo === 'observado' ? 'Eso todavía no pasó. Para lo que viene, elegí un modelo en Capas.' : 'Esto es un pronóstico. Para lo que ya pasó, elegí un satélite en Capas.') })}</div>` : nothing}
         ${this.creditos()}
       </div>`}
     </div>`;
@@ -410,14 +476,29 @@ export class PaginaMapa {
 
   /** Con un satélite debajo, viento e isobaras igual son un pronóstico, y a veces de otra hora */
   private renglonEncima(ahora: number): TemplateResult | typeof nothing {
-    if (!this.capa || this.capa.clase === 'modelo') return nothing;
+    if (tiempoDe(this.guia?.id ?? null) !== 'observado') return nothing;
     const xs = (['flechas', 'curvas'] as const).filter((q) => this.encima[q]);
     if (!xs.length) return nothing;
     const n = xs.map((q) => (q === 'flechas' ? 'viento' : 'isobaras')).join(' e '), e = this.encima[xs[0]!]!, mal = xs.map((q) => this.encima[q]!.error ?? this.lienzo?.trazo(q).visto?.registro.error).find(Boolean);
     return html`<p class="m-chico"><span class="m-tipo pronosticado">Pronosticado</span> ${n}${mal ? html`: ${minuscula(mal)}` : e.t !== null ? `, ${horaConDia(e.t, ahora)}` : ''}</p>`;
   }
 
+  /** Que no se vean solo se dice cuando llegó todo el dato */
+  private textoRayos(r: Rato): string | null {
+    const hay = r.ventanas.some((w) => w.celdas.length || w.lejos?.length);
+    return r.cargando ? 'Bajando el resto…' : r.falta ? 'Falta una parte del dato: puede haber más.' : hay ? null : `No se detectó ninguno a menos de ${RADIO_MAPA_KM} km. No significa que sea seguro salir.`;
+  }
+  private renglonRayos(ahora: number): TemplateResult | typeof nothing {
+    const { rato: r, futuro } = this.rayos;
+    if (!this.capa || !this.e.sobre.has('rayos') || !this.rayos.clave) return nothing;
+    if (futuro) return html`<p class="m-chico">Los rayos no se pronostican: se ven solo hasta ahora.</p>`;
+    if (!r?.fin) return r?.cargando ? html`<p class="m-chico">Buscando los rayos de esa hora…</p>` : html`<p class="m-chico"><strong class="viejo">Falta el dato de rayos</strong> No se sabe si hubo. ${r?.motivo ?? ''}</p>`;
+    const nota = this.textoRayos(r);
+    return html`<p class="m-chico"><span class="m-tipo observado">Observado</span> rayos, de ${horaConDia(r.inicio!, ahora)} a ${horaLocal(r.fin)}${nota ? html`. ${nota}` : nothing}</p>`;
+  }
+
   private detalleEncima(id: IdSobre, ahora: number): TemplateResult | typeof nothing {
+    if (id === 'rayos' && this.e.sobre.has(id)) return html`<small class="m-que">Cada punto es una celda del sensor: el rayo puede haber caído a 10 o 15 km de ahí. Se buscan hasta a ${RADIO_MAPA_KM} km de Bell Ville. Para ver los de antes, corré la línea de tiempo.</small>`;
     if ((id !== 'viento' && id !== 'isobaras') || !this.e.sobre.has(id)) return nothing;
     const que = id === 'viento' ? 'flechas' : 'curvas', e = this.encima[que], mal = e?.error ?? this.lienzo?.trazo(que).visto?.registro.error;
     return html`${e?.t ? html`<small class="m-que">Ahora se ve: ${minuscula(e.capa.nombre)}, pronosticado para ${lasHoras(e.t, ahora)}.</small>` : nothing}${mal ? html`<small class="m-falla">${mal}</small>` : nothing}`;
@@ -436,7 +517,7 @@ export class PaginaMapa {
   }
 
   private creditos(): TemplateResult {
-    const xs = [...new Map<string, Credito>([CREDITO_IGN, ...(this.capa?.credito ?? []), ...Object.values(this.encima).flatMap((x) => x?.capa.credito ?? []), ...(this.e.sobre.has('focos') ? [CREDITO_FOCOS] : [])].map((x) => [x.texto, x])).values()];
+    const xs = [...new Map<string, Credito>([CREDITO_IGN, ...(this.capa?.credito ?? []), ...Object.values(this.encima).flatMap((x) => x?.capa.credito ?? []), ...(this.e.sobre.has('rayos') ? [CREDITO_RAYOS] : []), ...(this.e.sobre.has('focos') ? [CREDITO_FOCOS] : [])].map((x) => [x.texto, x])).values()];
     return html`<p class="m-credito">${xs.map((x, i) => html`${i ? ' · ' : ''}<a href=${x.url} target="_blank" rel="noopener">${x.texto}</a>`)} · Natural Earth · <a href="https://maplibre.org/" target="_blank" rel="noopener">MapLibre</a></p>`;
   }
 
@@ -446,12 +527,13 @@ export class PaginaMapa {
       const si = (c?.id ?? null) === this.e.capa;
       return html`<label class="m-op"><input type="radio" name="capa" .checked=${si} @change=${() => this.elegirCapa(c?.id ?? null)} />
         <span><b>${c?.nombre ?? 'Ninguna'}</b><small>${c?.corto ?? 'Solo el fondo y lo que va encima'}</small>
-        ${si && c ? html`<small class="m-que">${c.que} ${c.clase === 'gibs' ? `Suele llegar con ${c.demora} de demora.` : `Modelo ${MODELOS[c.modelo].nombre}, ${MODELOS[c.modelo].celda}.`}</small>${est.falla ? html`<small class="m-falla">${est.falla}</small>` : nothing}` : nothing}</span></label>`;
+        ${si && c ? html`<small class="m-que">${c.que} ${c.clase === 'gibs' ? `Suele llegar con ${c.demora} de demora.` : c.clase === 'modelo' ? `Modelo ${MODELOS[c.modelo].nombre}, ${MODELOS[c.modelo].celda}.` : ''}</small>${est.falla ? html`<small class="m-falla">${est.falla}</small>` : nothing}` : nothing}</span></label>`;
     };
     return html`<section class="m-hoja" id="m-hoja" tabindex="-1" aria-label="Capas del mapa">
       <div class="m-hoja-t"><h2 class="oculto">Capas</h2><div class="m-pestanas" role="tablist" aria-label="Tipos de capa">${PESTANAS.map(([id, n]) => html`<button type="button" role="tab" aria-selected=${this.pestana === id} @click=${() => { this.pestana = id; document.querySelector('.m-rollo')?.scrollTo(0, 0); this.app.cambio(); }}>${n}</button>`)}</div><button type="button" aria-label="Cerrar" @click=${() => this.cerrar()}>${dibujo('cerrar')}</button></div>
       <div class="m-rollo">
         ${GRUPOS.filter((g) => g.pestana === this.pestana).map((g) => html`<fieldset><legend>${g.nombre} <span class="m-tipo ${g.tiempo}">${g.tiempo === 'observado' ? 'Observado' : 'Pronosticado'}</span></legend>${g.capas.map(opcion)}</fieldset>`)}
+        ${this.pestana === 'radar' ? html`<fieldset><legend>Radar de Argentina</legend><p class="m-que">El radar oficial lo publica el Servicio Meteorológico Nacional. No permite leerlo en forma automática, así que se abre en su página.</p><p class="botones"><a class="chico" href=${RADAR_SMN} target="_blank" rel="noopener">Radar oficial del SMN</a></p></fieldset>` : nothing}
         ${this.pestana !== 'encima' ? html`<fieldset>${opcion(null)}</fieldset>${this.transparencia()}` : html`<fieldset><legend>Encima de la capa</legend>${SOBRE.map((s) => html`<label class="m-op"><input type="checkbox" .checked=${this.e.sobre.has(s.id)} @change=${(x: Event) => this.alternar(s.id, (x.target as HTMLInputElement).checked)} />
           <span><b>${s.nombre}</b><small>${s.corto}</small>
           ${s.id === 'focos' && this.e.sobre.has('focos') ? html`<small class="m-que">${f.t !== null ? `Día ${fechaCorta(f.t + 12 * 60 * MIN)} entero, de los satélites NOAA-20 y NOAA-21. ` : f.error ? '' : 'Buscando… '}Marcan calor: puede ser un incendio, una quema o una industria.</small>${f.error || registro('focos').mal ? html`<small class="m-falla">${f.error ?? registro('focos').error}</small>` : nothing}` : this.detalleEncima(s.id, ahora)}</span></label>`)}</fieldset>

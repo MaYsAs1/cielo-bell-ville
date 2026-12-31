@@ -1,98 +1,74 @@
-/** Las últimas 2 horas para la animación del mapa. Se baja solo cuando la piden: son varios MB. */
-import { pedirIR, type CampoIR } from '../fuentes/infrarrojo';
-import { LARGO_VENTANA, historiaPorImagen, type Ventana } from '../fuentes/rayos';
-import { porTandas } from '../fuentes/red';
-import { MIN } from '../nucleo/tiempo';
+/** Rayos de un rato atrás, para mirar el mapa en el pasado. Se bajan solo cuando se mira esa hora: cada 5 minutos son unos 400 KB. */
+import { LARGO_VENTANA, historiaPorImagen, type DatosRayos, type Ventana } from '../fuentes/rayos';
 import { COBERTURA_MINIMA } from '../nucleo/estado';
+import { LIMITE_VIEJO, MIN, edadTexto } from '../nucleo/tiempo';
 
-export const LARGO = 120 * MIN;
-const CADA_IR = 10 * MIN;
+/** Lo que se vio en los minutos que terminan en una hora dada */
+export interface Rato {
+  /** De la más nueva a la más vieja, solo las que llegaron */
+  ventanas: Ventana[];
+  inicio: number | null; fin: number | null;
+  /** Qué falta. Con cualquier cosa que falte, no ver rayos no quiere decir que no haya habido. */
+  falta: null | 'parte' | 'todo';
+  motivo: string | null;
+  cargando: boolean;
+}
+/** Las imágenes de NOAA empiezan en minutos terminados en 1 o en 6: nunca coinciden justo con la hora que se mira */
+const JUEGO = 90_000;
+/** Una imagen que no llegó no se vuelve a pedir enseguida */
+const DESCANSO = MIN;
 
-/** Un instante de la animación */
-export interface Cuadro {
-  t: number;
-  ir: CampoIR | null;
-  /** Ventanas de rayos de los 30 min anteriores a `t`, de la más nueva a la más vieja */
-  rayos: Ventana[];
-  /** Falta la ventana de rayos de este instante */
-  sinRayos: boolean;
+const armar = (ventanas: Ventana[], entero: boolean, motivo: string | null, cargando = false): Rato => ({
+  ventanas, inicio: ventanas.at(-1)?.inicio ?? null, fin: ventanas[0]?.fin ?? null,
+  falta: !ventanas.length ? 'todo' : entero ? null : 'parte', motivo, cargando,
+});
+
+/** Los rayos de ahora: los 30 minutos que terminan en el último dato. */
+export function ratoVivo(d: DatosRayos | null, error: string | null, pidiendo: boolean, ahora: number): Rato {
+  if (!d) return armar([], false, error, pidiendo && !error);
+  if (ahora - d.fin > LIMITE_VIEJO) return armar([], false, `El último dato es de ${edadTexto(d.fin, ahora)}.`);
+  const v = d.ventanas.filter((w) => w.cobertura > 0 && d.fin - w.inicio <= 30 * MIN + JUEGO);
+  const entero = v.length >= 6 && v.every((w) => w.cobertura >= COBERTURA_MINIMA);
+  return armar(v, entero, v.length ? null : error, pidiendo && !entero);
 }
 
 export class Historia {
-  estado: 'nada' | 'cargando' | 'lista' = 'nada';
-  hechas = 0;
-  total = 0;
-  fin = 0;
-  private ventanas: Ventana[] = [];
-  /** Las que la página ya tenía al cargar. Copiadas: las del vivo siguen de largo y vaciarían los últimos cuadros */
-  private vivas: Ventana[] = [];
-  private campos: CampoIR[] = [];
-  private faltanIR: number[] = [];
+  private bajadas = new Map<number, { v: Ventana; pedida: number }>();
+  private enCamino = new Set<number>();
 
-  /** @param vivo ventanas de los últimos 30 min que ya tiene la página */
-  constructor(private readonly cambio: () => void, private readonly vivo: () => Ventana[]) {}
+  /** @param vivo lo último que ya tiene la página, para no volver a bajarlo */
+  constructor(private readonly cambio: () => void, private readonly vivo: () => DatosRayos | null, private readonly traer = historiaPorImagen) {}
 
-  async cargar(fin: number, ultimaIR: CampoIR | null, radioKm: number): Promise<void> {
-    if (this.estado === 'cargando') return;
-    this.estado = 'cargando';
-    this.fin = fin;
-    this.hechas = 0;
-    const desde = fin - LARGO - 30 * MIN;
-    // Lo que ya está bajado no se vuelve a pedir
-    this.ventanas = this.ventanas.filter((v) => v.inicio >= desde && v.cobertura >= COBERTURA_MINIMA);
-    this.campos = this.campos.filter((c) => c.t >= desde);
-    if (ultimaIR && !this.campos.some((c) => c.t === ultimaIR.t)) this.campos.push(ultimaIR);
-    // Con ahorro de datos el vivo tiene solo los últimos minutos: el resto también hay que bajarlo
-    this.vivas = this.vivo().filter((q) => q.fin <= fin + MIN && q.fin > fin - 30 * MIN && q.cobertura > 0);
-    let masVieja = fin;
-    for (const q of this.vivas) if (Math.abs(q.fin - masVieja) < 2 * MIN) masVieja = q.inicio; else break;
-    this.vivas = this.vivas.filter((q) => q.inicio >= masVieja);
-    // Las imágenes de NOAA empiezan en minutos terminados en 1 o 6
-    const inicios: number[] = [];
-    for (let t = Math.floor((masVieja - MIN) / LARGO_VENTANA) * LARGO_VENTANA + MIN; t >= desde; t -= LARGO_VENTANA) {
-      if (t + LARGO_VENTANA <= masVieja + 2 * MIN && !this.ventanas.some((v) => Math.abs(v.inicio - t) < MIN)) inicios.push(t);
-    }
-    const ultima = ultimaIR?.t ?? Math.floor((fin - 20 * MIN) / CADA_IR) * CADA_IR;
-    const irs: number[] = [];
-    for (let t = ultima; t >= fin - LARGO - CADA_IR; t -= CADA_IR) if (!this.campos.some((c) => c.t === t)) irs.push(t);
-    this.total = inicios.length + irs.length;
-    this.faltanIR = [];
-    this.cambio();
-    const una = () => { this.hechas++; this.cambio(); };
-    await Promise.all([
-      historiaPorImagen(inicios, (v) => { this.ventanas.push(v); una(); }),
-      porTandas(irs, 2, async (t) => {
-        try { this.campos.push(await pedirIR(t, radioKm)); } catch { this.faltanIR.push(t); }
-        una();
-      }),
-    ]);
-    this.campos.sort((a, b) => b.t - a.t);
-    this.estado = 'lista';
-    this.cambio();
+  /** Las ventanas en vivo que sirven para esa hora, y los inicios de las imágenes que completan el resto */
+  private partes(t: number, minutos: number): { vivas: Ventana[]; inicios: number[] } {
+    const adentro = (fin: number) => fin <= t + JUEGO && fin > t - minutos * MIN + JUEGO;
+    let vieja = Infinity;
+    const todas = (this.vivo()?.ventanas ?? []).filter((w) => w.cobertura >= COBERTURA_MINIMA);
+    // Solo las que están pegadas: después de un hueco, lo que sigue lo completan las imágenes
+    for (const w of todas) if (vieja === Infinity || Math.abs(w.fin - vieja) < 2 * MIN) vieja = w.inicio; else break;
+    const vivas = todas.filter((w) => w.inicio >= vieja && adentro(w.fin)), inicios: number[] = [];
+    for (let s = Math.floor((t + JUEGO - LARGO_VENTANA - MIN) / LARGO_VENTANA) * LARGO_VENTANA + MIN; adentro(s + LARGO_VENTANA); s -= LARGO_VENTANA) if (s + LARGO_VENTANA <= vieja + 2 * MIN) inicios.push(s);
+    return { vivas, inicios };
   }
 
-  /** Lo bajado para la animación más lo que ya está en vivo, sin superponer */
-  private todas(): Ventana[] {
-    const v = this.vivas, masVieja = Math.min(Infinity, ...v.map((q) => q.inicio));
-    return [...v, ...this.ventanas.filter((q) => q.fin <= masVieja + 2 * MIN)].sort((a, b) => b.fin - a.fin);
+  en(t: number, minutos = 30): Rato {
+    const { vivas, inicios } = this.partes(t, minutos), viejas = inicios.map((s) => this.bajadas.get(s)?.v).filter((w) => w !== undefined);
+    const v = [...vivas, ...viejas].filter((w) => w.cobertura > 0).sort((a, b) => b.fin - a.fin), cargando = inicios.some((s) => !this.bajadas.has(s));
+    return armar(v, v.length === vivas.length + inicios.length, v.length || cargando ? null : 'NOAA no tiene publicada esa hora.', cargando);
   }
 
-  get faltantes(): { ir: number[]; rayos: number[] } {
-    return { ir: [...this.faltanIR].sort(), rayos: this.tiempos.filter((t) => this.cuadro(t).sinRayos) };
-  }
-
-  /** Cuadros cada 5 min, del más viejo al más nuevo */
-  get tiempos(): number[] {
-    const out: number[] = [];
-    for (let t = this.fin - LARGO; t <= this.fin; t += LARGO_VENTANA) out.push(t);
-    return out;
-  }
-
-  cuadro(t: number): Cuadro {
-    const rayos = this.todas().filter((v) => v.fin <= t + 90_000 && v.fin > t - 30 * MIN + 90_000);
-    const actual = rayos.find((v) => t - v.fin < 5 * MIN);
-    // La imagen infrarroja más nueva que ya existía en ese momento, si no tiene más de 25 min
-    const ir = this.campos.find((c) => c.t <= t && t - c.t <= 25 * MIN) ?? null;
-    return { t, ir, rayos, sinRayos: !actual || actual.cobertura < COBERTURA_MINIMA };
+  async pedir(t: number, minutos = 30, ahora = Date.now()): Promise<void> {
+    const faltan = this.partes(t, minutos).inicios.filter((s) => { const q = this.bajadas.get(s); return !this.enCamino.has(s) && (!q || (!q.v.cobertura && ahora - q.pedida > DESCANSO)); });
+    if (!faltan.length) return;
+    for (const s of faltan) this.enCamino.add(s);
+    await this.traer(faltan, (v) => {
+      // La hora real viene en la imagen; la que se pidió es la que sirve para encontrarla
+      const s = faltan.find((x) => Math.abs(x - v.inicio) < MIN) ?? v.inicio;
+      this.enCamino.delete(s);
+      this.bajadas.set(s, { v, pedida: Date.now() });
+      this.cambio();
+    });
+    for (const s of faltan) this.enCamino.delete(s);
+    while (this.bajadas.size > 90) this.bajadas.delete(this.bajadas.keys().next().value!);
   }
 }

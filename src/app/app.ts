@@ -46,7 +46,7 @@ export class App {
   constructor(readonly cambio: () => void) {
     const app = this;
     this.extras = new Extras(cambio);
-    this.historia = new Historia(cambio, () => this.rayos.v?.ventanas ?? []);
+    this.historia = new Historia(cambio, () => this.rayos.v);
     this.pronostico = new Fuente<Pronostico>({
       clave: 'pronostico-2', cada: CADA, hora: (p) => p.pedido,
       pedir: async (listo) => listo(await pedirPronostico()),

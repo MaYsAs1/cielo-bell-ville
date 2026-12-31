@@ -17,7 +17,10 @@ export type Origen = 'crudo' | 'imagen';
 export interface Ventana {
   inicio: number;
   fin: number;
+  /** Hasta 300 km: con estas se hacen todas las cuentas */
   celdas: Celda[];
+  /** De 300 a 1200 km, solo para dibujarlas en el mapa */
+  lejos?: Celda[];
   cercano: RayoCercano | null;
   /** Fracción de los datos que llegó, 0 a 1. Con menos de 1 no se puede afirmar que no hubo rayos. */
   cobertura: number;
@@ -35,6 +38,8 @@ export interface DatosRayos {
 }
 
 export const LARGO_VENTANA = 5 * MIN;
+/** Hasta dónde se dibujan rayos en el mapa */
+export const RADIO_MAPA_KM = 1200;
 export { COBERTURA_MINIMA } from '../nucleo/estado';
 const BUCKET = 'https://noaa-goes19.s3.amazonaws.com/';
 const CDN = 'https://cdn.star.nesdis.noaa.gov/GOES19/GLM/SECTOR/ssa/EXTENT3/';
@@ -81,8 +86,8 @@ function deCuentas(cuentas: readonly Map<number, number>[]): Celda[] {
 
 /* ---------------- Dato crudo ---------------- */
 
-interface Leido extends ArchivoGLM { cuentas: Map<number, number>; cercano: RayoCercano | null }
-const CLAVE_LEIDOS = 'rayos-leidos-2';
+interface Leido extends ArchivoGLM { cuentas: Map<number, number>; lejos: Map<number, number>; cercano: RayoCercano | null }
+const CLAVE_LEIDOS = 'rayos-leidos-3';
 
 export class RayosCrudos {
   private leidos = new Map<string, Leido>();
@@ -124,8 +129,13 @@ export class RayosCrudos {
         if (r.status !== 206) throw new ErrorFuente('El servidor no aceptó la lectura parcial.');
         return new Uint8Array(await r.arrayBuffer());
       });
-      const cerca = ev.filter((e) => Math.abs(e.lat - BELL_VILLE.lat) < 3 && distanciaKm(BELL_VILLE, e) <= RADIO_DETECCION_KM);
-      this.leidos.set(a.clave, { ...a, cuentas: contar(cerca), cercano: masCercano(cerca) });
+      const cerca: Punto[] = [], lejos: Punto[] = [];
+      for (const e of ev) {
+        if (Math.abs(e.lat - BELL_VILLE.lat) > 11 || Math.abs(e.lon - BELL_VILLE.lon) > 15) continue;
+        const km = distanciaKm(BELL_VILLE, e);
+        if (km <= RADIO_DETECCION_KM) cerca.push(e); else if (km <= RADIO_MAPA_KM) lejos.push(e);
+      }
+      this.leidos.set(a.clave, { ...a, cuentas: contar(cerca), lejos: contar(lejos), cercano: masCercano(cerca) });
     } catch (e) {
       this.fallas.set(a.clave, { n: (f?.n ?? 0) + 1, desde: performance.now() });
       if (e instanceof FormatoInesperado) this.avisoFormato = e.message;
@@ -139,7 +149,7 @@ export class RayosCrudos {
       // El punto medio decide la ventana: así cada archivo cae en una sola
       const v = todos.filter((q) => (q.inicio + q.fin) / 2 > a && (q.inicio + q.fin) / 2 <= b);
       const cercano = v.reduce<RayoCercano | null>((m, q) => (q.cercano && (!m || q.cercano.km < m.km) ? q.cercano : m), null);
-      return { inicio: a, fin: b, celdas: deCuentas(v.map((q) => q.cuentas)), cercano, cobertura: Math.min(1, v.length / POR_VENTANA) };
+      return { inicio: a, fin: b, celdas: deCuentas(v.map((q) => q.cuentas)), lejos: deCuentas(v.map((q) => q.lejos)), cercano, cobertura: Math.min(1, v.length / POR_VENTANA) };
     });
   }
 
@@ -223,9 +233,10 @@ async function bajarImagen(sello: string | null, tam: typeof GRANDE): Promise<Ve
   const mal = validarImagen(img, tam.g);
   if (mal) throw new ErrorFuente(mal);
   const det = detectarRayos(img, { geometria: tam.g });
+  const lejos = detectarRayos(img, { geometria: tam.g, radioKm: RADIO_MAPA_KM }).filter((c) => Math.hypot(c.e, c.n) > RADIO_DETECCION_KM);
   // El nombre es el inicio de la ventana de 5 min, no el final (comprobado contra el dato crudo)
   const inicio = deSello(real);
-  return { inicio, fin: inicio + LARGO_VENTANA, celdas: unir(det, tam.g), cercano: masCercano(det), cobertura: 1 };
+  return { inicio, fin: inicio + LARGO_VENTANA, celdas: unir(det, tam.g), lejos: unir(lejos, tam.g), cercano: masCercano(det), cobertura: 1 };
 }
 
 const guardadas = new Map<string, Ventana>();

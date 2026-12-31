@@ -10,7 +10,7 @@ export interface EstadoMapa {
   lat: number; lon: number; z: number;
 }
 export const Z_MIN = 2.5, Z_MAX = 12;
-export const INICIAL: EstadoMapa = { capa: 'color', sobre: new Set(['ciudades', 'circulos']), fondo: 'oscuro', lat: BELL_VILLE.lat, lon: BELL_VILLE.lon, z: 6 };
+export const INICIAL: EstadoMapa = { capa: 'color', sobre: new Set(['rayos', 'ciudades', 'circulos']), fondo: 'oscuro', lat: BELL_VILLE.lat, lon: BELL_VILLE.lon, z: 6 };
 
 const NADA = 'ninguna';
 const numero = (v: string | null, a: number, b: number) => { const n = v === null || v.trim() === '' ? NaN : Number(v); return n >= a && n <= b ? n : null; };
