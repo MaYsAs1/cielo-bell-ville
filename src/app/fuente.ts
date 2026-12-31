@@ -19,6 +19,9 @@ export class Espera {
   }
 }
 
+/** Entre un pedido y el siguiente, como mínimo */
+const DESCANSO = 30_000;
+
 export interface Lectura<T> {
   v: T | null;
   /** Hora del dato (no del pedido), ms UTC */
@@ -53,6 +56,8 @@ export class Fuente<T> implements Lectura<T> {
   private fallas = 0;
   private readonly espera = new Espera();
   private activa = false;
+  /** Cuándo se pidió por última vez, para no repetir el pedido si se entra y se sale de la página */
+  private readonly descanso = new Espera();
 
   constructor(private readonly o: Opciones<T>, private readonly cambio: () => void) {}
 
@@ -79,9 +84,15 @@ export class Fuente<T> implements Lectura<T> {
     void this.pedir();
   }
 
+  /** Pide ya, aunque no toque: es lo que pasa al volver a la página. No insiste si recién se pidió o si la fuente dijo que esperemos. */
+  refrescar(): void {
+    if (this.activa && !this.pidiendo && this.descanso.cumplida) void this.pedir();
+  }
+
   async pedir(): Promise<void> {
     if (this.pidiendo) return;
     this.pidiendo = true;
+    this.descanso.poner(DESCANSO);
     this.cambio();
     try {
       await this.o.pedir((v) => {
@@ -99,8 +110,9 @@ export class Fuente<T> implements Lectura<T> {
     } catch (e) {
       this.error = mensajeDe(e);
       this.fallas++;
-      const espera = Math.min(this.o.cada * 2, MIN * 2 ** (this.fallas - 1));
-      this.espera.poner(Math.max(espera, (e instanceof ErrorFuente && e.reintentarEn) || 0));
+      const espera = Math.min(this.o.cada, MIN * 2 ** (this.fallas - 1)), pidio = (e instanceof ErrorFuente && e.reintentarEn) || 0;
+      this.espera.poner(Math.max(espera, pidio));
+      if (pidio) this.descanso.poner(pidio);
       if (!(e instanceof ErrorFuente)) console.error(this.o.clave, e);
     } finally {
       this.pidiendo = false;

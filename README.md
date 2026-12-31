@@ -35,9 +35,8 @@ Para verla en el celular dentro de tu red: `npm start -- --host`. Por HTTP comú
 | `src/app`, `src/ui` | Estado de la página y lo que se ve |
 | `.github/workflows` | La publicación en GitHub Pages |
 | `worker` | Lo único que necesita servidor: los METAR, que no se pueden leer desde el navegador |
-| `datos` | Imágenes de la tormenta del 30/12/2026, validación de la detección y las 13 noches de rayos con las que se ajustó y midió el seguimiento |
-| `herramientas` | Programas para validar la detección (`validar-rayos.ts`), medir el seguimiento (`retroprueba.ts`) y rehacer los datos guardados |
-| `maquetas` | Las tres direcciones visuales que se compararon |
+| `datos` | Material de las pruebas automáticas y de la validación: imágenes y rayos de noches de tormenta. La página no usa nada de acá |
+| `herramientas` | Programas para validar la detección (`validar-rayos.ts`), medir el seguimiento (`retroprueba.ts`) y rehacer los valores normales |
 
 ## Lo que conviene saber
 

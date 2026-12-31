@@ -137,7 +137,7 @@ export function sol(ex: Extras, pronostico: Lectura<Pronostico>, ahora: number, 
         <circle r="32" fill="var(--luna-sombra)" /><path d=${contornoLuna(l.iluminada, l.creciente, 32)} fill="var(--luna-luz)" /><circle r="32" fill="none" stroke="var(--tinta2)" stroke-width="1" /></svg>
       <div><h3>${l.nombre}, ${num(l.iluminada * 100)} % iluminada</h3>
         <p>${mayuscula(orden.map(([n, x]) => `${n}, el ${pron(x)}`).join('; '))}.</p></div></div>
-    ${procedencia({ tipo: 'est', por: 'por esta página: luna y altura del sol', hora: ahora, ahora, horaTexto: `para ${las(ahora)}` })}
+    ${procedencia({ tipo: 'est', por: 'por esta página: luna y altura del sol', hora: ahora, ahora, alMomento: true, horaTexto: `para ${las(ahora)}` })}
     ${d ? html`<details><summary>Ver el índice UV por hora</summary><div class="corre"><table><thead><tr><th>Hora</th><th>Hoy</th><th>Mañana</th></tr></thead>
       <tbody>${Array.from({ length: 24 }, (_, h) => { const v = [0, DIA].map((e) => { const k = d.horas.indexOf(ini + e + h * HORA); return k < 0 ? null : (d.uv[k] ?? null); }); return h < 6 || h > 20 ? nothing : html`<tr><td>${horaLocal(ini + h * HORA)}</td>${v.map((u) => html`<td>${u === null ? 's/d' : `${num(u, 1)} ${nombreUV(u)}`}</td>`)}</tr>`; })}</tbody></table></div></details>` : nothing}`);
 }

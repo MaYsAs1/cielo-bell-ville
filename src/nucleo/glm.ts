@@ -14,7 +14,7 @@ export interface Raster {
   height: number;
 }
 
-/** Paleta medida en la imagen de 3600x2160 del 30/12/2026 05:16, de menos a más actividad. */
+/** Paleta medida en la imagen de 3600x2160 de una tormenta real, de menos a más actividad. */
 export const PALETA_GLM: readonly (readonly [number, number, number])[] = [
   [80, 221, 52], [97, 225, 41], [122, 232, 35], [144, 244, 22], [179, 246, 21], [208, 247, 21], [230, 241, 23],
   [242, 219, 22], [242, 191, 19], [243, 161, 17], [242, 128, 16], [244, 102, 16], [242, 70, 17], [246, 40, 17],

@@ -1,7 +1,7 @@
 /**
  * Valida la detección de rayos por imagen contra las posiciones crudas del GLM (GLM-L2-LCFA).
  * Uso: npx tsx herramientas/validar-rayos.ts [carpeta ...]
- * Cada carpeta tiene los JPG y un glm-crudo.json. Escribe datos/validacion/resultado.json y src/datos/validacion.json.
+ * Cada carpeta tiene los JPG y un glm-crudo.json. Escribe datos/validacion/resultado.json.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,6 +46,3 @@ const otro = filas.filter((f) => f.realRumbo && f.imagenRumbo !== f.realRumbo);
 const resumen = { imagenes: filas.length, errorDistanciaKm: st(err), errorConGeometriaInicialKm: st(errIni), pixelesConRespaldo: +(vp / (vp + fp)).toFixed(4), eventosPerdidos: +(fn / filas.reduce((s, f) => s + (f.eventos as number), 0)).toFixed(4), imagenesSinRayosReales: imgSin, deEllasConFalsaAlarma: imgFP, conRayos: err.length, cambiaRumbo: otro.length, cambiaRumboCerca: otro.filter((f) => (f.realKm as number) <= 12).length };
 console.log(resumen);
 fs.writeFileSync('datos/validacion/resultado.json', JSON.stringify({ resumen, filas }, null, 1));
-// La página muestra estos números tal cual salen de acá
-fs.mkdirSync('src/datos', { recursive: true });
-fs.writeFileSync('src/datos/validacion.json', JSON.stringify(resumen, null, 1) + '\n');

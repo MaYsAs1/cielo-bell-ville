@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { distanciaKm, BELL_VILLE, dePlano } from '../src/nucleo/geo';
+import { distanciaKm, BELL_VILLE } from '../src/nucleo/geo';
 import { evaluar, type EstadoAhora } from '../src/nucleo/estado';
 import { MIN } from '../src/nucleo/tiempo';
 import type { NucleoSeguido } from '../src/nucleo/nucleos';
@@ -34,26 +34,6 @@ describe('fondo del mapa', () => {
   it('el suelo de noche no se confunde con el fondo de la página', () => {
     const c = colores(-30, 0);
     expect(contraste(colorNube(20, true), c.tinta.hondo)).toBeGreaterThan(1.2);
-  });
-});
-
-describe('repetición guardada', () => {
-  const a = JSON.parse(fs.readFileSync('public/repeticion/datos.json', 'utf8')) as { ir: { horas: number[] }; cuadros: { t: number; km: number | null; rumbo: number | null; celdas: string }[] };
-  it('cubre de 00:00 a 03:00 sin huecos, con su infrarrojo', () => {
-    const t = a.cuadros.map((c) => c.t);
-    expect(t[0]).toBeLessThanOrEqual(Date.UTC(2026, 11, 30, 2, 31));
-    expect(t.at(-1)).toBeGreaterThanOrEqual(Date.UTC(2026, 11, 30, 5, 56));
-    t.slice(1).forEach((q, i) => expect(q - t[i]!).toBe(5 * MIN));
-    for (const h of a.ir.horas) expect(fs.existsSync(`public/repeticion/ir_${new Date(h).toISOString().slice(11, 16).replace(':', '')}.png`)).toBe(true);
-    expect(a.ir.horas.length).toBe(20);
-  });
-  it('las celdas guardadas dan la misma distancia que la detección', () => {
-    for (const c of a.cuadros) {
-      const b = Buffer.from(c.celdas, 'base64'), d: number[] = [];
-      for (let i = 0; i < b.length; i += 4) d.push(distanciaKm(BELL_VILLE, dePlano(b.readInt16LE(i) / 10, b.readInt16LE(i + 2) / 10)));
-      // La celda promedia hasta 4 píxeles, así que puede quedar algo más lejos que su píxel más cercano
-      expect(Math.abs(Math.min(...d) - c.km!)).toBeLessThan(5);
-    }
   });
 });
 

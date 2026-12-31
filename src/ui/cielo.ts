@@ -2,7 +2,7 @@ import { html, nothing, type TemplateResult } from 'lit-html';
 import type { App } from '../app/app';
 import type { EstadoAhora } from '../nucleo/estado';
 import { siglaRumbo, nombreRumbo } from '../nucleo/geo';
-import { MIN, diaSemana, fechaCorta, horaLocal, reloj } from '../nucleo/tiempo';
+import { MIN, diaSemana, fechaCorta, horaLocal, lasHoras, reloj } from '../nucleo/tiempo';
 import { nombreTiempo } from '../fuentes/openmeteo';
 import { con, falta, juntar, minuscula, num, procedencia, valor } from './piezas';
 
@@ -48,9 +48,9 @@ export function encabezado(app: App, e: EstadoAhora, ahora: number): TemplateRes
 export function superficie(app: App, ahora: number): TemplateResult {
   const p = app.pronostico.v;
   if (!p) return falta('valores actuales', app.pronostico);
-  const a = p.actual;
+  const { v: a, vigente } = app.actual(ahora)!;
   const viento = a.wind_direction_10m === null ? 'Viento' : `Viento del ${nombreRumbo(a.wind_direction_10m)}`;
-  return html`<div class="ahora">
+  return html`${vigente ? nothing : html`<p class="falta"><b>No hay valores de ahora.</b> Estos son los últimos que llegaron, de ${lasHoras(a.t, ahora)}.</p>`}<div class="ahora ${vigente ? '' : 'pasado'}">
     <p class="temp">${valor('mod', a.temperature_2m === null ? '—' : num(a.temperature_2m, 1))}<small>°C</small></p>
     <p class="dato">${viento}<br />${valor('mod', con(a.wind_speed_10m, 'km/h'))}</p>
     <p class="dato">Ráfagas<br />${valor('mod', con(a.wind_gusts_10m, 'km/h'))}</p>

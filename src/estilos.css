@@ -73,6 +73,7 @@ button { font: inherit; color: inherit }
 .dato .v { display: inline-block; font-size: 1.0625rem; font-weight: 600; color: var(--tinta); line-height: 1.15 }
 .ahora .tiempo { grid-column: 1/-1; font-size: 0.9375rem; margin-top: 3px }
 .ahora .pro { grid-column: 1/-1; margin-top: 2px }
+.ahora.pasado { padding-top: 10px } .ahora.pasado .temp { font-size: 1.5rem }
 
 /* Bajo tierra */
 #abajo { display: flow-root; background: linear-gradient(var(--suelo-b), var(--hondo) 520px); padding-bottom: 28px }

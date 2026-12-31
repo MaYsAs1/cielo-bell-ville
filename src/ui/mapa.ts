@@ -41,7 +41,7 @@ export class Mapa {
   private planos = new Map<Linea, Linea>();
 
   /** @param id del canvas; @param tiempos los de la animación que maneja este mapa */
-  constructor(private readonly app: App, private readonly id: string, private readonly tiempos: () => number[], private readonly alTerminar: 'ahora' | 'quedarse' = 'quedarse') {}
+  constructor(private readonly app: App, private readonly id: string, private readonly tiempos: () => number[]) {}
 
   vista(ahora: number): Vista {
     const h = this.app.historia;
@@ -75,7 +75,7 @@ export class Mapa {
         this.cuadro = n - 1;
         this.andando = false;
         // Terminada, vuelve al presente: un cuadro viejo quieto se confunde con lo que pasa ahora
-        if (this.alTerminar === 'ahora') this.reloj = window.setTimeout(() => { this.cuadro = null; this.app.cambio(); }, 1500);
+        this.reloj = window.setTimeout(() => { this.cuadro = null; this.app.cambio(); }, 1500);
       } else this.reloj = window.setTimeout(paso, 420);
       this.app.cambio();
     };
@@ -89,12 +89,6 @@ export class Mapa {
     await this.app.historia.cargar(fresco ? d.fin : Math.floor(ahora / (5 * MIN)) * 5 * MIN, this.app.ir.v, 250);
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.andar();
     else { this.cuadro = 0; this.app.cambio(); }
-  }
-
-  async abrirRepeticion(): Promise<void> {
-    await this.app.repeticion.cargar();
-    if (this.app.repeticion.estado === 'lista') this.cuadro = 0;
-    this.app.cambio();
   }
 
   /* ---------------- Dibujo ---------------- */

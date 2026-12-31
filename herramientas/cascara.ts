@@ -4,7 +4,7 @@ import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import type { Plugin } from 'vite';
 
-/** Lo que hace falta para abrir la página sin conexión. El resto de public/ (repetición, íconos) se pide a la red. */
+/** Lo que hace falta para abrir la página sin conexión. El resto de public/ (los íconos) se pide a la red. */
 const ADENTRO = /^(index\.html|assets\/.+(?<!\.map)|fuentes-letra\/.+|geo\/.+|clima-normal\.json|favicon\.svg|manifest\.webmanifest)$/;
 
 export function cascara(): Plugin {

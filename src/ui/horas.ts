@@ -6,6 +6,7 @@ import { alturaSol } from '../nucleo/astro';
 import type { EstadoAhora } from '../nucleo/estado';
 import { BELL_VILLE } from '../nucleo/geo';
 import { HORA, MIN, claveDia, diaCorto, diaSemana, fechaCorta, horaLocal, lasHoras, partesLocales } from '../nucleo/tiempo';
+import { CORRIDA_VIEJA } from '../fuentes/corridas';
 import { alSenalar, falta, mayuscula, num, procedencia } from './piezas';
 
 const HORAS = 48;
@@ -133,6 +134,15 @@ function grafico(app: App, p: Pronostico, ix: number[], ancho: number): Template
   </svg>`;
 }
 
+/** Open-Meteo responde con la hora del pedido; lo que importa es cuándo arrancó el modelo. */
+export function corridas(app: App, ahora: number): TemplateResult {
+  const c = app.corridas.v?.lista;
+  if (!c) return html`<p class="pro">${app.corridas.error ? 'No se pudo saber de qué hora son los modelos.' : ''}</p>`;
+  const viejas = c.filter((q) => ahora - q.inicio > CORRIDA_VIEJA);
+  return html`<p class="pro">Última corrida de cada modelo: ${c.map((q, i) => html`${i ? ' y ' : ''}<b>${q.nombre}</b> con datos de ${lasHoras(q.inicio, ahora)}, publicada a ${lasHoras(q.publicada, ahora)}`)}.
+    ${viejas.length ? html`<strong class="viejo">${viejas.map((q) => q.nombre).join(' y ')} sin actualizar</strong>` : nothing}</p>`;
+}
+
 export function proximasHoras(app: App, ahora: number, ancho: number): TemplateResult {
   const p = app.pronostico.v;
   const cab = html`<h2>Próximas 48 horas</h2>`;
@@ -145,6 +155,7 @@ export function proximasHoras(app: App, ahora: number, ancho: number): TemplateR
     ${ancho ? grafico(app, p, ix, ancho) : nothing}
     <p class="nota">Tocá una hora para leer sus valores. Las franjas marcan la noche. El CAPE es la energía que tiene el aire para armar tormentas: más de 1.000 es moderada y más de 2.500, mucha.</p>
     ${procedencia({ tipo: 'mod', por: 'por Open-Meteo', hora: p.pedido, ahora, lectura: app.pronostico, horaTexto: `pedido a ${lasHoras(p.pedido, ahora)}` })}
+    ${corridas(app, ahora)}
     <details><summary>Ver las 48 horas en una tabla</summary><div class="corre"><table>
       <thead><tr><th>Hora</th><th>°C</th><th>Prob. %</th><th>mm</th><th>Ráf. km/h</th><th>CAPE</th></tr></thead>
       <tbody>${ix.map((i) => html`<tr><td>${diaCorto(p.horas[i]!)} ${horaLocal(p.horas[i]!)}</td>${paneles(p).map((q) => html`<td>${q.serie[i] === null || q.serie[i] === undefined ? 's/d' : num(q.serie[i]!, q.dec)}</td>`)}</tr>`)}</tbody>

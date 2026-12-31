@@ -155,7 +155,7 @@ export interface GeometriaImagen {
 
 /**
  * Ajuste refinado para las imágenes SSA de 1800x1080, cruzando la imagen infrarroja con el dato
- * crudo del canal 13 (ABI-L2-CMIPF, 30/12/2026 03:10 y 05:10 UTC). Correlación 0,979 contra 0,945
+ * crudo del canal 13 (ABI-L2-CMIPF, dos horas de una misma noche). Correlación 0,979 contra 0,945
  * del ajuste inicial. La grilla de NOAA usa la longitud nominal -75,0 aunque el satélite esté en -75,2.
  * Error residual: menos de medio píxel (unos 2 km).
  */

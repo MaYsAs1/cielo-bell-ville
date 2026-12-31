@@ -15,7 +15,6 @@ import { proximasHoras, sieteDias } from './ui/horas';
 import { aire, ensamble, modelos, normal, sol } from './ui/extras';
 import { indice } from './ui/indice';
 import { Mapa, seccionMapa } from './ui/mapa';
-import { seccionRepeticion, seccionValidacion } from './ui/repeticion';
 import { seguimiento } from './ui/seguimiento';
 import { barra, crearTrueno, seccionTrueno } from './ui/trueno';
 
@@ -35,14 +34,13 @@ const trueno = crearTrueno(() => app.cambio(), () => app.suelo(reloj.ahora()).t)
 const avisos = new Avisos(() => app.cambio(), () => void app.rayos.pedir());
 app.vigilando = () => avisos.prendido;
 
-const mapa = new Mapa(app, 'mapa', () => app.historia.tiempos, 'ahora');
-const mapaRep = new Mapa(app, 'mapa-rep', () => app.repeticion.tiempos);
+const mapa = new Mapa(app, 'mapa', () => app.historia.tiempos);
 
 const SECCIONES = [
   ['planta', 'Mapa'], ['seguimiento', 'Hacia dónde van'], ['horas', '48 horas'], ['dias', '7 días'], ['indice', 'Índice de tormenta'],
   ['trueno', 'Medir un trueno'], ['avisos', 'Avisos'],
   ['modelos', 'Comparar modelos'], ['ensamble', 'Rango probable'], ['aeropuertos', 'Aeropuertos'], ['normal', 'Lo normal'], ['sol', 'Sol y luna'], ['aire', 'Aire y UV'],
-  ['repeticion', 'La tormenta del 30/12'], ['validacion', 'Dónde falla'], ['leer', 'Cómo leer el corte'], ['fuentes', 'Fuentes'],
+  ['leer', 'Cómo leer el corte'], ['fuentes', 'Fuentes'],
 ] as const;
 
 let col: Colores;
@@ -98,18 +96,12 @@ function pintar(): void {
           <section id="aire" data-extra="aire">${aire(app.extras, ahora)}</section>
         </div>
       </div>
-      <div class="par">
-        <div>
-          <section id="repeticion">${seccionRepeticion(app, mapaRep, anchoHoras)}</section>
-          <section id="leer">${explicacion(app, corte, ahora)}</section>
-        </div>
-        <section id="validacion">${seccionValidacion()}</section>
-      </div>
+      <section id="leer">${explicacion(app, corte, ahora)}</section>
       <footer id="fuentes">
         <h2>Datos móviles</h2>
         <label class="av-op"><input type="checkbox" role="switch" .checked=${live(app.ahorro)} @change=${(x: Event) => app.ponerAhorro((x.target as HTMLInputElement).checked)} />
           <span>Ahorrar datos</span></label>
-        <p>Abrir la página baja unos 6,5 MB, casi todo de rayos, y después unos 12 MB por hora mientras la mirás. Con el ahorro son unos 2 MB al abrir y 6 por hora, pero lee los rayos cada 10 minutos en vez de cada minuto, y le falta la media hora anterior. ${app.ahorro && app.vigilando() ? 'Ahora los avisos están prendidos, así que igual los lee cada minuto.' : ''}</p>
+        <p>Abrir la página baja unos 6,5 MB, casi todo de rayos, y después unos 12 MB por hora mientras la mirás. Con el ahorro son unos 2 MB al abrir y 6 por hora, pero lee los rayos cada 5 minutos en vez de cada minuto, y le falta la media hora anterior. ${app.ahorro && app.vigilando() ? 'Ahora los avisos están prendidos, así que igual los lee cada minuto.' : ''}</p>
         <h2>De dónde sale todo</h2>
         <ul>
           <li><b>Rayos e imágenes de satélite:</b> <a href="https://www.star.nesdis.noaa.gov/goes/">NOAA</a>, GOES-19 (sensores GLM y ABI). El infrarrojo del mapa llega por <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a>, parte de EOSDIS.</li>
@@ -130,10 +122,6 @@ function pintar(): void {
   const tSuelo = app.suelo(ahora).t ?? corte?.perfil[0]?.t ?? null;
   dibujarCorte(app, corte, tSuelo, col);
   mapa.dibujar(vista, corte?.perfil ?? [], tSuelo, mapa.cuadro === null ? app.nucleos(ahora) : [], col);
-  if (app.repeticion.estado === 'lista') {
-    const t = app.repeticion.tiempos[mapaRep.cuadro ?? 0]!;
-    mapaRep.dibujar(app.repeticion.cuadro(t), [], 25, app.repeticion.lectura(t).nucleos, col);
-  }
   const h = document.getElementById('horas')!;
   if (!anchoHoras) {
     new ResizeObserver(() => {
@@ -155,5 +143,5 @@ window.addEventListener('resize', app.cambio);
 void document.fonts.ready.then(app.cambio);
 setInterval(() => { app.latido(); app.cambio(); }, 15_000);
 registrarPWA(() => trueno.midiendo || avisos.prendido);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { app.latido(); app.cambio(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { app.volver(); app.cambio(); } });
 window.addEventListener('online', () => { for (const f of app.fuentes) if (f.error) void f.pedir(); });

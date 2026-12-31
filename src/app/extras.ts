@@ -12,8 +12,8 @@ export type SeccionExtra = 'modelos' | 'ensamble' | 'normal' | 'aire' | 'sol';
 /** A qué distancia de la pantalla empieza a pedir */
 const ANTICIPO = '500px 0px';
 
-/** Todo dato de más de 30 min se marca como viejo: se renueva un poco antes, y solo si está cerca de la pantalla */
-const RENUEVA = 28 * MIN;
+/** Como las demás, pero solo mientras se están mirando */
+const RENUEVA = 5 * MIN;
 
 interface Turno { f: Fuente<unknown>; cada: number; fallas: number; espera: Espera }
 
@@ -97,6 +97,15 @@ export class Extras {
       const t = this.turnos.get(f)!;
       if (!f.pidiendo && t.espera.cumplida) void f.pedir();
     }
+  }
+
+  /** Al volver a la página: lo que se está mirando se pide de nuevo. */
+  refrescar(): void {
+    for (const s of this.cerca) for (const f of this.usa[s]) {
+      const t = this.turnos.get(f)!;
+      if (t.cada !== Infinity && !t.fallas) t.espera.poner(0);
+    }
+    this.latido();
   }
 
   /** Se llama después de cada dibujo: empieza a seguir las secciones marcadas con data-extra que todavía no seguía. */

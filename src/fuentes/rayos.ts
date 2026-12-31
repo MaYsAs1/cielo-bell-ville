@@ -178,7 +178,7 @@ export class RayosCrudos {
 
 /* ---------------- Imagen ---------------- */
 
-/** NOAA escribe la hora real en un comentario del JPG: "GLM:20263640551". */
+/** NOAA escribe la hora real en un comentario del JPG: "GLM:AAAADDDHHMM". */
 export function selloEnJPG(b: Uint8Array): string | null {
   return /GLM:(\d{11})/.exec(String.fromCharCode(...b.subarray(0, 400)))?.[1] ?? null;
 }

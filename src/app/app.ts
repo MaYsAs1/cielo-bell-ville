@@ -1,6 +1,7 @@
 import { pedirIR, type CampoIR } from '../fuentes/infrarrojo';
 import { indiceHora, pedirPerfil, pedirPronostico, type PerfilGFS, type Pronostico } from '../fuentes/openmeteo';
 import { RayosCrudos, rayosPorImagen, type DatosRayos } from '../fuentes/rayos';
+import { pedirCorridas, type Corridas } from '../fuentes/corridas';
 import { pedirMetar, type InformeMetar } from '../fuentes/metar';
 import { verificarHora } from '../fuentes/hora';
 import { mensajeDe } from '../fuentes/red';
@@ -11,7 +12,6 @@ import { paraEstado, seguir, type NucleoSeguido } from '../nucleo/nucleos';
 import { Extras } from './extras';
 import { Fuente } from './fuente';
 import { Historia } from './historia';
-import { Repeticion } from './repeticion';
 
 const guardado = (k: string) => {
   try { return localStorage.getItem(k); } catch { return null; }
@@ -19,6 +19,9 @@ const guardado = (k: string) => {
 export const recordar = (k: string, v: string) => {
   try { localStorage.setItem(k, v); } catch { /* modo privado */ }
 };
+
+/** Cada cuánto se pide lo último de cada fuente. Los rayos, cada minuto. */
+export const CADA = 5 * MIN;
 
 /** Hasta dónde llega el mapa más amplio, km */
 export const RADIO_IR = 250;
@@ -30,9 +33,9 @@ export class App {
   readonly perfil: Fuente<PerfilGFS>;
   readonly ir: Fuente<CampoIR>;
   readonly metar: Fuente<InformeMetar>;
+  readonly corridas: Fuente<Corridas>;
   readonly historia: Historia;
   readonly extras: Extras;
-  readonly repeticion: Repeticion;
   /** Hora elegida en el gráfico de 48 h, como desplazamiento desde la actual */
   horaElegida = 0;
   ahorro = (guardado('ahorro') ?? ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData ? '1' : '0')) === '1';
@@ -43,15 +46,14 @@ export class App {
   constructor(readonly cambio: () => void) {
     const app = this;
     this.extras = new Extras(cambio);
-    this.repeticion = new Repeticion(cambio);
     this.historia = new Historia(cambio, () => this.rayos.v?.ventanas ?? []);
     this.pronostico = new Fuente<Pronostico>({
-      clave: 'pronostico', cada: 15 * MIN, hora: (p) => p.pedido,
+      clave: 'pronostico', cada: CADA, hora: (p) => p.pedido,
       pedir: async (listo) => listo(await pedirPronostico()),
     }, cambio);
     this.rayos = new Fuente<DatosRayos>({
       clave: 'rayos', hora: (d) => d.fin,
-      get cada() { return app.ahorro && !app.vigilando() ? 10 * MIN : MIN; },
+      get cada() { return app.ahorro && !app.vigilando() ? CADA : MIN; },
       siempre: () => app.vigilando(), avanza: true,
       pedir: async (avance) => {
         const minutos = this.ahorro ? 5 : 30;
@@ -71,20 +73,24 @@ export class App {
       },
     }, cambio);
     this.perfil = new Fuente<PerfilGFS>({
-      clave: 'perfil', cada: 28 * MIN, hora: (p) => p.pedido,
+      clave: 'perfil', cada: CADA, hora: (p) => p.pedido,
       pedir: async (listo) => listo(await pedirPerfil()),
     }, cambio);
     this.ir = new Fuente<CampoIR>({
-      clave: 'ir', cada: 5 * MIN, hora: (c) => c.t, avanza: true,
+      clave: 'ir', cada: CADA, hora: (c) => c.t, avanza: true,
       pedir: async (listo) => listo(await pedirIR(null, RADIO_IR, this.ir.v)),
     }, cambio);
     this.metar = new Fuente<InformeMetar>({
-      clave: 'metar', cada: 10 * MIN, hora: (m) => m.pedido,
+      clave: 'metar', cada: CADA, hora: (m) => m.pedido,
       pedir: async (listo) => listo(await pedirMetar()),
+    }, cambio);
+    this.corridas = new Fuente<Corridas>({
+      clave: 'corridas', cada: CADA, hora: (c) => c.pedido,
+      pedir: async (listo) => listo(await pedirCorridas()),
     }, cambio);
   }
 
-  /** Ahorro de datos: los rayos se leen cada 10 min y no se baja la media hora anterior */
+  /** Ahorro de datos: los rayos se leen cada 5 min y no se baja la media hora anterior */
   ponerAhorro(si: boolean): void {
     this.ahorro = si;
     recordar('ahorro', si ? '1' : '0');
@@ -93,7 +99,7 @@ export class App {
   }
 
   get fuentes(): Fuente<never>[] {
-    return [this.rayos, this.pronostico, this.perfil, this.ir, this.metar] as unknown as Fuente<never>[];
+    return [this.rayos, this.pronostico, this.perfil, this.ir, this.metar, this.corridas] as unknown as Fuente<never>[];
   }
 
   estado(ahora: number): EstadoAhora {
@@ -104,6 +110,12 @@ export class App {
   horaPerfil(ahora: number): number {
     const p = this.perfil.v, ir = this.ir.v;
     return p ? indiceHora(p.horas, ir && ahora - ir.t < 2 * 60 * MIN ? ir.t : ahora) : -1;
+  }
+
+  /** Los valores actuales, y si de verdad son de ahora. Pasada media hora se muestran como lo que son: los últimos que llegaron. */
+  actual(ahora: number): { v: Pronostico['actual']; vigente: boolean } | null {
+    const v = this.pronostico.v?.actual;
+    return v ? { v, vigente: Math.abs(ahora - v.t) <= LIMITE_VIEJO } : null;
   }
 
   /** Temperatura y rocío en el suelo, modelados, si el pronóstico es de ahora. */
@@ -144,5 +156,12 @@ export class App {
     void verificarHora().then(this.cambio);
     for (const f of this.fuentes) f.latido();
     this.extras.latido();
+  }
+
+  /** Al volver a la página: lo último de todo, sin esperar a que toque. */
+  volver(): void {
+    void verificarHora().then(this.cambio);
+    for (const f of this.fuentes) f.refrescar();
+    this.extras.refrescar();
   }
 }
