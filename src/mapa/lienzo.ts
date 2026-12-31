@@ -190,14 +190,20 @@ export class Lienzo {
   /** true si no llegó ninguna imagen del IGN y varias fallaron */
   get sinFondo(): boolean { const r = registro('ign'); return !r.bien && r.mal > 1; }
 
-  /** Lo propio se lee distinto sobre un satélite, casi siempre oscuro, que sobre un mapa de colores */
-  private get tinta() { return TINTAS[this.capa?.clase === 'gibs' && !this.capa.nada ? 'oscuro' : this.capa?.clase === 'modelo' && this.capa.llena ? 'claro' : this.fondo]; }
+  /** Una capa que tapa todo el fondo y que ya llegó: un satélite, casi siempre oscuro, o un mapa de colores, claro */
+  private get encima(): IdFondo | null {
+    const c = this.capa;
+    return !this.principal.visto?.registro.bien ? null : c?.clase === 'gibs' && !c.nada ? 'oscuro' : c?.clase === 'modelo' && c.llena ? 'claro' : null;
+  }
+  private get tinta() { return TINTAS[this.encima ?? this.fondo]; }
 
   /** Si no se ve el fondo del IGN, que ya trae límites, ríos y rutas */
-  private get tapado(): boolean { const c = this.capa; return this.sinFondo || c?.clase === 'gibs' && !c.nada || c?.clase === 'modelo' && !!c.llena; }
+  private get tapado(): boolean { return this.sinFondo || this.encima !== null; }
+  private pintado = '';
 
   private tintas(): void {
     const m = this.mapa, t = this.tinta, tapado = this.tapado;
+    this.pintado = `${this.encima}|${tapado}`;
     for (const l of ['l-ruta', 'l-provincia', 'l-pais', 'l-costa']) m.setPaintProperty(l, 'line-color', t.linea);
     m.setPaintProperty('l-agua', 'line-color', t.agua);
     m.setPaintProperty('c-halo', 'line-color', t.halo);
@@ -271,7 +277,7 @@ export class Lienzo {
     if (!this.listo) return;
     let cambio = false;
     for (const p of [this.principal, this.trazos.flechas, this.trazos.curvas]) cambio = p.revisar() || cambio;
-    if (this.sinFondo && this.mapa.getLayoutProperty('l-costa', 'visibility') === 'none') { this.tintas(); cambio = true; }
+    if (`${this.encima}|${this.tapado}` !== this.pintado) { this.tintas(); cambio = true; }
     if (cambio) this.avisar();
   }
 
