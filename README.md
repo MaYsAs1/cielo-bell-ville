@@ -4,6 +4,8 @@ Página del tiempo para Bell Ville, Córdoba. Muestra dónde está el rayo más 
 
 **No reemplaza las alertas oficiales del SMN:** <https://www.smn.gob.ar/alertas>
 
+**Está publicada en <https://maysas1.github.io/cielo-bell-ville/>**
+
 ## Cómo correrlo
 
 Necesita Node 22.19 o más nuevo. No usa claves ni servicios pagos.
@@ -50,7 +52,6 @@ Para verla en el celular dentro de tu red: `npm start -- --host`. Por HTTP comú
 
 ## Qué quedó sin hacer
 
-- Publicarla: está todo listo, falta hacerlo.
 - Avisos con la página cerrada: harían falta un servidor siempre prendido y notificaciones push.
 - Verla con una tormenta real de día: de día se probó con datos de la madrugada corridos de hora.
 - Probarla en teléfonos reales: se revisó en Chromium con tamaño de celular, no en Safari ni en un iPhone.
